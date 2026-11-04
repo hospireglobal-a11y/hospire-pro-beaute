@@ -1977,6 +1977,15 @@ window.publishPost=async function(draft){
   // TikTok = média obligatoire (vidéo OU photo(s)/carrousel), jamais de texte seul
   if(nets.indexOf('tiktok')>=0&&!media.length){res.style.color='var(--rouge)';res.textContent='TikTok exige un média : une vidéo (.mp4) ou une/plusieurs photos. Ajoute un contenu ou décoche TikTok.';return;}
   res.style.color='var(--muted)';res.textContent='Envoi en cours…';
+  if(nets.indexOf('tiktok')>=0&&media.some(window._isPng)&&typeof sb!=='undefined'&&sb){
+    res.textContent='Préparation des photos pour TikTok…';
+    for(var mi=0;mi<media.length;mi++){if(!window._isPng(media[mi]))continue;
+      try{var bl=await (await fetch(media[mi])).blob();var jb=await window._toJpeg(bl);
+        var jp=(window.currentBlog||'demo')+'/'+Date.now()+'_'+Math.random().toString(36).slice(2,7)+'_tt.jpg';
+        var up=await sb.storage.from('media').upload(jp,jb,{contentType:'image/jpeg'});
+        if(!up.error)media[mi]=sb.storage.from('media').getPublicUrl(jp).data.publicUrl;}catch(e){}}
+    res.textContent='Envoi en cours…';
+  }
   var editId=window.__editId;
   var method=editId?'PUT':'POST';
   var payload=editId
@@ -1995,6 +2004,9 @@ document.getElementById('composeModal').addEventListener('click',function(e){if(
 
 /* ---- Media : upload galerie + banque (Supabase Storage) ---- */
 window.__cpMedia=[];
+/* TikTok refuse le PNG : on convertit les PNG en JPEG (fond blanc) avant l'envoi */
+window._toJpeg=function(blob){return new Promise(function(ok){try{var u=URL.createObjectURL(blob),im=new Image();im.onload=function(){try{var c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0);c.toBlob(function(b){URL.revokeObjectURL(u);ok(b||blob);},'image/jpeg',0.92);}catch(e){ok(blob);}};im.onerror=function(){URL.revokeObjectURL(u);ok(blob);};im.src=u;}catch(e){ok(blob);}});};
+window._isPng=function(u){return /\.png(\?|#|$)/i.test(u||'');};
 window.cpAddFiles=function(e){
   var files=e.target.files, prev=document.getElementById('cpMediaPrev');
   for(var i=0;i<files.length;i++){(function(f){
@@ -2010,9 +2022,10 @@ window.cpAddFiles=function(e){
     var idx=window.__cpMedia.push(localUrl)-1;
     rm.onclick=function(){window.__cpMedia[idx]=null;tile.remove();};
     if(typeof sb!=='undefined'&&sb){
-      var safe=f.name.replace(/[^a-zA-Z0-9._-]/g,'');
+      var isPng=/^image\/png$/i.test(f.type);
+      var safe=f.name.replace(/[^a-zA-Z0-9._-]/g,'');if(isPng)safe=safe.replace(/\.png$/i,'')+'.jpg';
       var path=(window.currentBlog||'demo')+'/'+Date.now()+'_'+Math.random().toString(36).slice(2,7)+'_'+safe;
-      sb.storage.from('media').upload(path,f,{contentType:f.type||undefined}).then(function(r){
+      (isPng?window._toJpeg(f):Promise.resolve(f)).then(function(fb){return sb.storage.from('media').upload(path,fb,{contentType:(isPng?'image/jpeg':(f.type||undefined))});}).then(function(r){
         if(r.error){badge.textContent='local';badge.title='Aperçu local (envoi: '+r.error.message+')';return;}
         var pub=sb.storage.from('media').getPublicUrl(path).data.publicUrl;
         if(window.__cpMedia[idx]!==null) window.__cpMedia[idx]=pub;
