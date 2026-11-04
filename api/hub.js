@@ -4,6 +4,14 @@
 //   METRICOOL_USER_ID -> userId de Metricool
 
 const BASE = "https://app.metricool.com/api";
+// TikTok exige un niveau de confidentialité explicite (sinon : "does not specified privacy options").
+function ttData(b) {
+  const hasVid = (b.media || []).some(isVideo);
+  const d = { privacyOption: "PUBLIC_TO_EVERYONE", disableComment: false, disableDuet: false, disableStitch: false,
+    commercialContentThirdParty: false, commercialContentOwnBrand: false };
+  if (!hasVid && b.media && b.media.length) d.photoCoverIndex = 0;
+  return Object.assign(d, b.tiktokData || {});
+}
 function isVideo(u) { return /\.(mp4|mov|m4v|webm|quicktime)(\?|#|$)/i.test(u || ""); }
 
 module.exports = async function handler(req, res) {
@@ -90,7 +98,7 @@ module.exports = async function handler(req, res) {
     if (b.networks.indexOf("instagram") >= 0) { body.instagramData = { autoPublish: true }; if (b.media && b.media[0] && isVideo(b.media[0])) body.instagramData.type = "REEL"; }
     if (b.networks.indexOf("facebook") >= 0) body.facebookData = { type: "POST" };
     if (b.networks.indexOf("gmb") >= 0) body.gmbData = b.gmbData || { topicType: "STANDARD" };
-    if (b.networks.indexOf("tiktok") >= 0) { const hasVid = (b.media || []).some(isVideo); if (!hasVid && b.media && b.media.length) body.tiktokData = Object.assign({ photoCoverIndex: 0 }, b.tiktokData || {}); }
+    if (b.networks.indexOf("tiktok") >= 0) body.tiktokData = ttData(b);
     const url = `${BASE}/v2/scheduler/posts?${auth(b.blogId, true)}`;
     try {
       const r = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers), body: JSON.stringify(body) });
@@ -111,7 +119,7 @@ module.exports = async function handler(req, res) {
     if (b.media) body.media = b.media;
     if (b.networks && b.networks.indexOf("instagram") >= 0) { body.instagramData = { autoPublish: true }; if (b.media && b.media[0] && isVideo(b.media[0])) body.instagramData.type = "REEL"; }
     if (b.networks && b.networks.indexOf("facebook") >= 0) body.facebookData = { type: "POST" };
-    if (b.networks && b.networks.indexOf("tiktok") >= 0) { const hasVid = (b.media || []).some(isVideo); if (!hasVid && b.media && b.media.length) body.tiktokData = Object.assign({ photoCoverIndex: 0 }, b.tiktokData || {}); }
+    if (b.networks && b.networks.indexOf("tiktok") >= 0) body.tiktokData = ttData(b);
     const url = `${BASE}/v2/scheduler/posts/${b.id}?${auth(b.blogId, true)}`;
     try {
       const r = await fetch(url, { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, headers), body: JSON.stringify(body) });
