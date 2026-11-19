@@ -86,6 +86,16 @@
     <label>Créneaux disponibles</label>
     <div id="slots" class="slots"></div>
     <div id="slotMsg" class="msg hide"></div>
+    <div id="wlBox" class="hide" style="margin-top:4px">
+      <button type="button" class="btn ghost" id="wlOpen">🔔 Me prévenir si une place se libère ce jour-là</button>
+      <div id="wlForm" class="hide" style="margin-top:12px">
+        <div class="row"><div class="field"><label>Prénom</label><input id="wl_name" placeholder="Prénom"></div><div class="field"><label>Email</label><input id="wl_email" type="email" placeholder="vous@email.com"></div></div>
+        <label class="consent"><input type="checkbox" id="wl_consent"><span>J'accepte d'être contactée par email au sujet de cette demande.</span></label>
+        <button type="button" class="btn gold" id="wlSend">M'inscrire sur la liste d'attente</button>
+        <div class="err hide" id="wlErr"></div>
+      </div>
+      <div id="wlOk" class="note hide" style="text-align:center"></div>
+    </div>
     <div class="note" id="turnNote"></div>
     <button class="btn gold" id="toStep2" style="margin-top:16px" disabled>Continuer →</button>
   </div>
@@ -176,6 +186,7 @@ $('brand').textContent=NAME;
   var todayStr=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate());
   var maxD=new Date(t.getTime()+MAXDAYS*864e5);var maxStr=maxD.getFullYear()+'-'+pad(maxD.getMonth()+1)+'-'+pad(maxD.getDate());
   var d=$('date');d.min=todayStr;d.max=maxStr;d.value=todayStr;
+  var qd=QS.get('date');if(qd&&/^\d{4}-\d{2}-\d{2}$/.test(qd)&&qd>=todayStr&&qd<=maxStr)d.value=qd; // lien « une place s'est libérée »
 
   if(BEAUTY){
     document.body.classList.add('beauty');
@@ -271,6 +282,7 @@ async function loadSlotsBeauty(){
   var _rq=++_slotReq;
   sel.date=$('date').value;sel.time='';sel.staffId=($('staff')&&$('staff').value)||'';
   $('toStep2').disabled=true;$('slots').innerHTML='<div class="msg">Recherche…</div>';hideMsg();$('turnNote').textContent='';
+  $('wlBox').classList.add('hide');
   if(!BLOG||!sel.date||!sel.dur)return;
   try{
     var url='/api/book?blogId='+encodeURIComponent(BLOG)+'&date='+sel.date+'&dur='+sel.dur+(sel.staffId?('&staffId='+encodeURIComponent(sel.staffId)):'');
@@ -281,7 +293,9 @@ async function loadSlotsBeauty(){
     if(!slots.length){
       var reason=(j&&j.reason)||'';
       var m=reason==='no_staff'?"Prise de rendez-vous bientôt disponible.":reason==='closed'?"Fermé ce jour — choisis une autre date.":reason==='paused'?"Pas de rendez-vous en ligne ce jour — choisis une autre date 🌸":"Complet ce jour — essaie une autre date.";
-      showMsg(m);return;
+      showMsg(m);
+      if(!reason){$('wlBox').classList.remove('hide');$('wlForm').classList.add('hide');$('wlOk').classList.add('hide');$('wlOpen').classList.remove('hide');}
+      return;
     }
     hideMsg();
     $('slots').innerHTML='';
@@ -353,12 +367,31 @@ $('submit').onclick=async function(){
     var d=new Date(sel.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
     if(BEAUTY){var sn=staffName();var t3=document.querySelector('#step3 .disp');if(t3)t3.textContent='Rendez-vous confirmé';$('okRecap').innerHTML=sel.service+'<br>'+d+' · '+sel.time+(sn?(' · '+sn):'')+'<br>'+NAME;}
     else{$('okRecap').innerHTML=d+' · '+sel.time+'<br>'+sel.party+' personne'+(sel.party>1?'s':'')+' — '+NAME;}
-    $('okEmail').textContent=j.emailed?('Un email de confirmation a été envoyé à '+email+'.'):(email?'':'Pense à noter ta réservation.');
+    $('okEmail').textContent=j.emailed?('Un email de confirmation a été envoyé à '+email+'.'+(BEAUTY&&j.manage?' Tu pourras y modifier ou annuler ton rendez-vous en un clic.':'')):(email?'':'Pense à noter ta réservation.');
+    if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage;ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
     $('step2').classList.add('hide');$('step3').classList.remove('hide');window.scrollTo(0,0);
   }catch(e){btn.disabled=false;btn.textContent=(BEAUTY?'Confirmer':'Réserver');fail("Erreur réseau. Réessaie.");}
   function ok(){}
 };
 function fail(m){var err=document.getElementById('err2');err.textContent=m;err.classList.remove('hide');}
+
+/* ===== BEAUTÉ : liste d'attente (jour complet) ===== */
+$('wlOpen').onclick=function(){$('wlOpen').classList.add('hide');$('wlForm').classList.remove('hide');$('wl_name').focus();};
+$('wlSend').onclick=async function(){
+  var e=$('wlErr');e.classList.add('hide');
+  var nm=$('wl_name').value.trim(),em=$('wl_email').value.trim();
+  if(!nm){e.textContent='Indique ton prénom.';e.classList.remove('hide');return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){e.textContent='Indique un email valide.';e.classList.remove('hide');return;}
+  if(!$('wl_consent').checked){e.textContent='Merci de cocher la case.';e.classList.remove('hide');return;}
+  var b=this;b.disabled=true;b.textContent='Inscription…';
+  try{
+    var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'waitlist',blogId:BLOG,date:sel.date,name:nm,email:em,service:sel.service,dur:sel.dur,consent:true})});
+    var j=await r.json();b.disabled=false;b.textContent="M'inscrire sur la liste d'attente";
+    if(!r.ok){e.textContent=j.error||'Erreur, réessaie.';e.classList.remove('hide');return;}
+    var dl=new Date(sel.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    $('wlForm').classList.add('hide');$('wlOk').innerHTML='✓ C\'est noté ! Tu recevras un email dès qu\'une place se libère le '+dl+'.';$('wlOk').classList.remove('hide');
+  }catch(x){b.disabled=false;b.textContent="M'inscrire sur la liste d'attente";e.textContent='Erreur réseau, réessaie.';e.classList.remove('hide');}
+};
 
 /* ===== MODE GROUPE ===== */
 var gsel={date:'',time:'',party:8};

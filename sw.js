@@ -1,5 +1,5 @@
 /* .HOSPIRE PRO — Service Worker (app installable, PWA) */
-const CACHE = 'hospire-pro-v2';
+const CACHE = 'hospire-pro-v3';
 const ASSETS = [
   '/', '/index.html', '/manifest.json',
   '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png',
@@ -43,4 +43,22 @@ self.addEventListener('fetch', function (e) {
       }).catch(function () { return cached; });
     })
   );
+});
+
+// Notifications push : annulation / déplacement / confirmation par une cliente (beauté)
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: '.HOSPIRE PRO', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || '.HOSPIRE PRO', {
+    body: d.body || '', icon: '/icon-192.png', badge: '/favicon-64.png', tag: d.tag || undefined, renotify: !!d.tag,
+    data: { url: d.url || '/' }
+  }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) { var c = list[i]; if (new URL(c.url).origin === self.location.origin && 'focus' in c) { c.postMessage({ type: 'resa-refresh' }); return c.focus(); } }
+    return self.clients.openWindow(url);
+  }));
 });

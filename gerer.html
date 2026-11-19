@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Mon rendez-vous</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#FCF5F3;--card:#fff;--ink:#4A333A;--muted:#B295A0;--line:#F4E4E8;--rose:#E88FA8;--roseD:#B5567F;--plum:#6E4B57;--vert:#2E9E6B;--rouge:#C9564F}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;padding:20px 16px 40px}
+  .wrap{max-width:460px;margin:0 auto}
+  .brand{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 8px 30px rgba(110,75,87,.07);margin-bottom:14px}
+  .recap{font-size:15px;line-height:1.75}
+  .recap .when{font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:600;line-height:1.3;margin-bottom:6px}
+  .recap .old{color:var(--muted);text-decoration:line-through;font-size:13px}
+  .chip{display:inline-block;font-size:12px;font-weight:600;padding:4px 10px;border-radius:100px;margin-top:10px}
+  .chip.ok{background:rgba(46,158,107,.12);color:var(--vert)}
+  .chip.ko{background:rgba(201,86,79,.12);color:var(--rouge)}
+  .btn{display:block;width:100%;border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;transition:.15s;text-align:center;text-decoration:none;margin-top:10px}
+  .btn.main{background:linear-gradient(135deg,#F3B6CB,#E88FA8);color:#6B2C43}
+  .btn.ghost{background:#fff;border:1.5px solid var(--line);color:var(--ink)}
+  .btn.danger{background:#fff;border:1.5px solid rgba(201,86,79,.35);color:var(--rouge)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  label{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 7px}
+  input,select,textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;background:#fff;outline:none;color:var(--ink);max-width:100%}
+  input[type=date]{min-width:0;-webkit-appearance:none;appearance:none;text-align:left}
+  input:focus,select:focus,textarea:focus{border-color:var(--rose);box-shadow:0 0 0 3px rgba(232,143,168,.16)}
+  .field{margin-bottom:14px}
+  .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
+  .slot{border:1px solid var(--line);border-radius:12px;padding:11px 4px;text-align:center;font-size:14px;font-weight:500;cursor:pointer;background:#fff}
+  .slot.on{background:var(--plum);border-color:var(--plum);color:#FCF5F3}
+  .msg{font-size:14px;color:var(--muted);text-align:center;padding:14px 0}
+  .reasons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+  .rs{border:1px solid var(--line);background:#fff;border-radius:100px;padding:9px 14px;font:inherit;font-size:13.5px;cursor:pointer;color:var(--ink)}
+  .rs.on{background:var(--plum);border-color:var(--plum);color:#FCF5F3}
+  .note{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:12px;text-align:center}
+  .err{color:var(--rouge);font-size:13.5px;margin:10px 0 0;text-align:center}
+  .done{text-align:center;padding:8px 0}
+  .done .ico{width:64px;height:64px;border-radius:50%;background:rgba(232,143,168,.15);color:#D97E97;display:flex;align-items:center;justify-content:center;font-size:30px;margin:0 auto 12px}
+  .done h2{font-family:'Fraunces',Georgia,serif;font-size:22px;margin:0 0 6px}
+  .done p{color:var(--muted);font-size:14.5px;margin:0}
+  .hide{display:none!important}
+  .back{background:none;border:none;color:var(--muted);font:inherit;font-size:13.5px;cursor:pointer;padding:6px 0;margin-top:6px;width:100%}
+  .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:18px}
+  .skel{height:18px;border-radius:8px;background:linear-gradient(90deg,#F7EAEE,#FCF5F3,#F7EAEE);background-size:200% 100%;animation:sk 1.2s infinite;margin:8px 0}
+  @keyframes sk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand" id="brand">Mon rendez-vous</div>
+  <div class="sub" id="sub">Gérer mon rendez-vous</div>
+
+  <!-- Récapitulatif -->
+  <div class="card" id="recapCard"><div class="skel" style="width:70%"></div><div class="skel"></div><div class="skel" style="width:50%"></div></div>
+
+  <!-- Actions -->
+  <div class="card hide" id="actions">
+    <button class="btn main hide" id="bConfirm">✓ Je confirme ma venue</button>
+    <button class="btn ghost hide" id="bMove">Modifier la date ou l'heure</button>
+    <button class="btn danger hide" id="bCancel">Annuler le rendez-vous</button>
+    <div class="note" id="policyNote"></div>
+    <a class="btn ghost hide" id="bCall">📞 Appeler l'institut</a>
+  </div>
+
+  <!-- Annulation -->
+  <div class="card hide" id="cancelCard">
+    <label>Une raison ? (optionnel)</label>
+    <div class="reasons" id="reasons">
+      <button type="button" class="rs">Empêchement</button><button type="button" class="rs">Malade</button><button type="button" class="rs">Je reprendrai RDV plus tard</button><button type="button" class="rs">Autre</button>
+    </div>
+    <div class="field hide" id="otherBox"><textarea id="otherTxt" rows="2" maxlength="180" placeholder="Un petit mot pour l'institut…"></textarea></div>
+    <button class="btn danger" id="bDoCancel">Confirmer l'annulation</button>
+    <button class="back" id="cBack">← Garder mon rendez-vous</button>
+    <div class="err hide" id="cErr"></div>
+  </div>
+
+  <!-- Déplacement -->
+  <div class="card hide" id="moveCard">
+    <div class="field hide" id="staffBox"><label>Avec qui ?</label><select id="staff"></select></div>
+    <div class="field"><label>Nouvelle date</label><input type="date" id="date"></div>
+    <label>Nouvel horaire</label>
+    <div id="slots" class="slots"></div>
+    <div id="slotMsg" class="msg hide"></div>
+    <button class="btn main" id="bDoMove" disabled>Confirmer le nouveau créneau</button>
+    <button class="back" id="mBack">← Retour</button>
+    <div class="err hide" id="mErr"></div>
+  </div>
+
+  <!-- Résultat -->
+  <div class="card hide" id="doneCard"><div class="done"><div class="ico" id="dIco">✓</div><h2 id="dTitle"></h2><p id="dTxt"></p></div><a class="btn ghost hide" id="dBook">Reprendre rendez-vous</a></div>
+
+  <div class="foot">Réservation en ligne · .HOSPIRE PRO</div>
+</div>
+<script>
+var QS=new URLSearchParams(location.search);
+var BLOG=QS.get('b')||'', TOK=QS.get('t')||'', ACT=QS.get('a')||'';
+var $=function(id){return document.getElementById(id);};
+var D=null, sel={date:'',time:''}, reason='';
+function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+function when(iso){return new Date(iso).toLocaleString('fr-FR',{timeZone:(D&&D.tz)||'Europe/Paris',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).replace(':','h');}
+function show(id,on){$(id).classList.toggle('hide',!on);}
+function panel(id){['actions','cancelCard','moveCard','doneCard'].forEach(function(p){show(p,p===id);});window.scrollTo(0,0);}
+function done(ico,title,txt,book){$('dIco').textContent=ico;$('dTitle').textContent=title;$('dTxt').innerHTML=txt;show('dBook',!!book);if(book&&D)$('dBook').href=D.bookUrl;panel('doneCard');}
+async function api(body){var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({blogId:BLOG,t:TOK},body))});var j={};try{j=await r.json();}catch(e){}return {ok:r.ok,j:j};}
+
+function renderRecap(){
+  var x=D.resa, st=D.state;
+  $('brand').textContent=D.brand;document.title='Mon rendez-vous · '+D.brand;
+  var _w=when(x.date_time);var h='<div class="recap"><div class="when">'+esc(_w.charAt(0).toUpperCase()+_w.slice(1))+'</div>'+
+    (x.service?'💅 '+esc(x.service)+(x.dur?' · '+x.dur+' min':'')+'<br>':'')+
+    (x.staff?'👩 Avec '+esc(x.staff)+'<br>':'')+
+    (x.prev_date_time?'<span class="old">Initialement : '+esc(when(x.prev_date_time))+'</span><br>':'')+
+    (x.name?'<span style="color:var(--muted);font-size:13px">Au nom de '+esc(x.name)+'</span>':'');
+  if(st.cancelled)h+='<br><span class="chip ko">Rendez-vous annulé</span>';
+  else if(st.past)h+='<br><span class="chip ko">Rendez-vous passé</span>';
+  else if(st.confirmed)h+='<br><span class="chip ok">✓ Venue confirmée</span>';
+  $('recapCard').innerHTML=h+'</div>';
+  var tel=String(D.phone||'').replace(/\s+/g,'');
+  if(tel){$('bCall').href='tel:'+tel;}
+  if(st.cancelled){done('🌸','Rendez-vous annulé','Ce rendez-vous a déjà été annulé.',true);return;}
+  if(st.past){done('🌸','Rendez-vous passé','Merci de votre visite ! Envie d\'un nouveau moment ?',true);return;}
+  show('bConfirm',st.canConfirm);show('bMove',st.canMove);show('bCancel',st.canCancel);
+  var note='';
+  if(!st.canCancel){note='La modification et l\'annulation en ligne sont possibles jusqu\'à '+st.deadlineH+' h avant le rendez-vous.'+(tel?' Pour tout changement, appelez l\'institut :':'');show('bCall',!!tel);}
+  else{note='Modification ou annulation en ligne jusqu\'à '+st.deadlineH+' h avant le rendez-vous.';
+    if(!st.canMove&&st.changesLeft<=0)note+=' Ce rendez-vous a déjà été modifié : pour un autre changement, appelez l\'institut.';
+    show('bCall',!st.canMove&&!!tel);}
+  $('policyNote').textContent=note;
+  panel('actions');
+}
+
+async function load(){
+  if(!BLOG||!TOK){$('recapCard').innerHTML='<div class="msg">Lien incomplet. Utilisez le bouton reçu par email.</div>';return;}
+  try{
+    var r=await fetch('/api/book?action=manage&blogId='+encodeURIComponent(BLOG)+'&t='+encodeURIComponent(TOK));
+    var j=await r.json();
+    if(!r.ok||!j.ok){$('recapCard').innerHTML='<div class="msg">'+esc(j.error||'Lien invalide ou expiré.')+'</div>';return;}
+    D=j;renderRecap();
+    if(ACT==='confirm'&&D.state.canConfirm)doConfirm();
+    else if(ACT==='cancel'&&D.state.canCancel)openCancel();
+    else if(ACT==='move'&&D.state.canMove)openMove();
+  }catch(e){$('recapCard').innerHTML='<div class="msg">Connexion impossible. Réessayez dans un instant.</div>';}
+}
+
+/* Confirmer */
+async function doConfirm(){
+  var b=$('bConfirm');b.disabled=true;b.textContent='Confirmation…';
+  var r=await api({action:'clientConfirm'});
+  b.disabled=false;b.textContent='✓ Je confirme ma venue';
+  if(r.ok){D.state.confirmed=true;D.state.canConfirm=false;renderRecap();done('✓','Merci, c\'est noté !','Votre venue est confirmée. À très vite chez '+esc(D.brand)+' 🌸');}
+  else{$('policyNote').textContent=r.j.error||'Erreur, réessayez.';}
+}
+$('bConfirm').onclick=doConfirm;
+
+/* Annuler */
+function openCancel(){reason='';[].forEach.call(document.querySelectorAll('.rs'),function(x){x.classList.remove('on');});show('otherBox',false);show('cErr',false);panel('cancelCard');}
+$('bCancel').onclick=openCancel;
+$('cBack').onclick=function(){panel('actions');};
+[].forEach.call(document.querySelectorAll('.rs'),function(btn){btn.onclick=function(){
+  var on=!btn.classList.contains('on');[].forEach.call(document.querySelectorAll('.rs'),function(x){x.classList.remove('on');});
+  if(on)btn.classList.add('on');reason=on?btn.textContent:'';show('otherBox',on&&reason==='Autre');if(on&&reason==='Autre')$('otherTxt').focus();
+};});
+$('bDoCancel').onclick=async function(){
+  var b=this;b.disabled=true;b.textContent='Annulation…';show('cErr',false);
+  var why=(reason==='Autre')?($('otherTxt').value.trim()||'Autre'):reason;
+  var r=await api({action:'clientCancel',reason:why});
+  b.disabled=false;b.textContent='Confirmer l\'annulation';
+  if(r.ok){D.state.cancelled=true;$('recapCard').querySelector('.recap').insertAdjacentHTML('beforeend','<br><span class="chip ko">Rendez-vous annulé</span>');done('🌸','Rendez-vous annulé','C\'est fait, merci de nous avoir prévenus. L\'institut est informé et vous recevez une confirmation par email.',true);}
+  else{$('cErr').textContent=r.j.error||'Erreur, réessayez.';show('cErr',true);}
+};
+
+/* Déplacer */
+var _rq=0;
+function openMove(){
+  var x=D.resa,t=new Date(),pad=function(n){return('0'+n).slice(-2);};
+  var today=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate());
+  var mx=new Date(t.getTime()+60*864e5);
+  var d=$('date');d.min=today;d.max=mx.getFullYear()+'-'+pad(mx.getMonth()+1)+'-'+pad(mx.getDate());
+  if(!d.value)d.value=new Intl.DateTimeFormat('en-CA',{timeZone:D.tz||'Europe/Paris'}).format(new Date(x.date_time));
+  var sSel=$('staff');
+  if((D.staff||[]).length>1){
+    sSel.innerHTML='<option value="">Sans préférence</option>'+D.staff.map(function(s){return '<option value="'+esc(s.id)+'"'+(String(s.id)===String(x.staffId)?' selected':'')+'>'+esc(s.name)+'</option>';}).join('');
+    show('staffBox',true);
+  }
+  show('mErr',false);panel('moveCard');loadSlots();
+}
+$('bMove').onclick=openMove;
+$('mBack').onclick=function(){panel('actions');};
+$('date').onchange=loadSlots;$('staff').onchange=loadSlots;
+async function loadSlots(){
+  var rq=++_rq;sel.date=$('date').value;sel.time='';$('bDoMove').disabled=true;
+  $('slots').innerHTML='<div class="msg" style="grid-column:1/-1">Recherche…</div>';show('slotMsg',false);
+  if(!sel.date)return;
+  var sid=((D.staff||[]).length>1)?$('staff').value:'';
+  try{
+    var r=await fetch('/api/book?blogId='+encodeURIComponent(BLOG)+'&date='+sel.date+'&dur='+(D.resa.dur||60)+(sid?'&staffId='+encodeURIComponent(sid):'')+'&t='+encodeURIComponent(TOK));
+    var j=await r.json();if(rq!==_rq)return;
+    var slots=(j&&j.slots)||[];
+    // ne pas proposer le créneau actuel
+    var cur=new Intl.DateTimeFormat('en-CA',{timeZone:D.tz||'Europe/Paris'}).format(new Date(D.resa.date_time));
+    var curT=new Date(D.resa.date_time).toLocaleTimeString('fr-FR',{timeZone:D.tz||'Europe/Paris',hour:'2-digit',minute:'2-digit'});
+    if(cur===sel.date)slots=slots.filter(function(s){return s!==curT;});
+    $('slots').innerHTML='';
+    if(!slots.length){var m=j.reason==='closed'?'Fermé ce jour — choisissez une autre date.':j.reason==='paused'?'Pas de rendez-vous en ligne ce jour — choisissez une autre date 🌸':'Complet ce jour — essayez une autre date.';$('slotMsg').textContent=m;show('slotMsg',true);return;}
+    slots.forEach(function(s){var el=document.createElement('div');el.className='slot';el.textContent=s.replace(':','h');el.onclick=function(){sel.time=s;[].forEach.call(document.querySelectorAll('.slot'),function(z){z.classList.remove('on');});el.classList.add('on');$('bDoMove').disabled=false;};$('slots').appendChild(el);});
+  }catch(e){if(rq===_rq){$('slots').innerHTML='';$('slotMsg').textContent='Erreur de chargement. Réessayez.';show('slotMsg',true);}}
+}
+$('bDoMove').onclick=async function(){
+  if(!sel.date||!sel.time)return;
+  var b=this;b.disabled=true;b.textContent='Enregistrement…';show('mErr',false);
+  var sid=((D.staff||[]).length>1)?$('staff').value:'';
+  var r=await api({action:'clientMove',date:sel.date,time:sel.time,staffId:sid});
+  b.textContent='Confirmer le nouveau créneau';
+  if(r.ok){
+    D.resa.prev_date_time=D.resa.date_time;D.resa.date_time=r.j.date_time;D.resa.staff=r.j.staff||D.resa.staff;if(r.j.state)D.state=r.j.state;D.state.confirmed=false;
+    renderRecap();
+    done('✓','Rendez-vous déplacé','Nouveau créneau : <b>'+esc(when(r.j.date_time))+'</b>'+(r.j.staff?' avec '+esc(r.j.staff):'')+'.<br>Un email de confirmation vous a été envoyé.');
+  }else{b.disabled=false;$('mErr').textContent=r.j.error||'Erreur, réessayez.';show('mErr',true);loadSlots();}
+};
+load();
+</script>
+</body>
+</html>
