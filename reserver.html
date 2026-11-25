@@ -63,6 +63,60 @@
   .addPresta{border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:9px 12px;font-size:13.5px;cursor:pointer;width:100%}
   .addPresta:hover{border-color:var(--gold);color:var(--gold)}
   #prestaTotal{margin-top:8px;font-size:13px;color:var(--gold);font-weight:600}
+  /* ===== Beauté : catalogue de prestations classé ===== */
+  .bsteps{display:flex;gap:6px;margin:-4px 0 14px}
+  .bsteps .st{flex:1;text-align:center;font-size:11.5px;font-weight:600;color:var(--muted);padding:8px 4px;border-radius:100px;background:#fff;border:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bsteps .st.on{background:var(--espresso);color:#FCF5F3;border-color:var(--espresso)}
+  .bsteps .st.done{color:var(--espresso);border-color:var(--gold);cursor:pointer}
+  .csearch{position:relative;margin-bottom:12px}
+  .csearch svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+  .csearch input{padding-left:40px;padding-right:40px;border-radius:100px;-webkit-appearance:none;appearance:none}
+  .csearch input::-webkit-search-cancel-button{display:none}
+  .csearch .cx{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:none;background:var(--line);color:var(--ink);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:12px}
+  .ccats{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;margin:0 -2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:sticky;top:0;z-index:5;background:var(--bg)}
+  .ccats::-webkit-scrollbar{display:none}
+  .ccat{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px;width:86px;padding:10px 6px 9px;border:1px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;color:var(--ink);font:inherit;font-size:11.5px;font-weight:600;line-height:1.2;text-align:center;transition:.15s}
+  .ccat .ci,.csec-h .ci{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .ccat.on{border-color:var(--espresso);box-shadow:0 0 0 1px var(--espresso)}
+  .ccats.dim .ccat{opacity:.45}
+  .csec{background:#fff;border:1px solid var(--line);border-radius:18px;margin-bottom:10px;overflow:hidden;scroll-margin-top:118px}
+  .csec-h{display:flex;align-items:center;gap:12px;padding:13px 14px;cursor:pointer;user-select:none;-webkit-user-select:none}
+  .csec-h .t{flex:1;min-width:0}
+  .csec-h b{display:block;font-family:'Fraunces',Georgia,serif;font-size:16.5px;font-weight:600;line-height:1.25}
+  .csec-h small{color:var(--muted);font-size:12px}
+  .csec-h .chev{color:var(--muted);transition:transform .2s;font-size:13px}
+  .csec.open .chev{transform:rotate(180deg)}
+  .csec-b{display:none;padding:0 8px 8px}
+  .csec.open .csec-b{display:block}
+  .svc{display:flex;align-items:center;gap:12px;padding:12px 10px;border-radius:14px;cursor:pointer;transition:background .15s,border-color .15s;border:1px solid transparent;outline:none}
+  .svc+.svc{margin-top:2px}
+  .svc:hover,.svc:focus-visible{background:var(--bg)}
+  .svc.on{background:rgba(232,143,168,.10);border-color:rgba(232,143,168,.45)}
+  .svc.dis{opacity:.45}
+  .sv-main{flex:1;min-width:0}
+  .sv-cat{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:2px}
+  .sv-name{font-size:14.5px;font-weight:600;line-height:1.35}
+  .sv-meta{display:flex;gap:7px;align-items:center;font-size:12.5px;color:var(--muted);margin-top:3px;flex-wrap:wrap}
+  .sv-meta .du{display:inline-flex;align-items:center;gap:4px}
+  .sv-meta b{color:var(--ink);font-weight:600}
+  .sv-desc{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .badge{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:100px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+  .badge.pop{background:rgba(232,143,168,.16);color:#B5567F}
+  .badge.new{background:rgba(111,176,198,.16);color:#3E7F95}
+  .sv-add{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--gold);background:#fff;color:#B5567F;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;transition:.15s}
+  .svc.on .sv-add{background:var(--gold);color:#fff;font-size:16px}
+  .basket{position:sticky;bottom:12px;z-index:6;display:flex;align-items:center;gap:12px;background:var(--espresso);color:#FCF5F3;border-radius:18px;padding:11px 11px 11px 16px;box-shadow:0 14px 40px rgba(110,75,87,.35);margin-top:12px;animation:bkIn .25s ease both}
+  @keyframes bkIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .basket .bk-info{flex:1;min-width:0}
+  .basket b{display:block;font-size:14px}
+  .basket small{display:block;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .basket .btn{width:auto;flex:0 0 auto;padding:12px 18px}
+  .pickSum{background:var(--bg);border-radius:14px;padding:12px 14px;margin-bottom:16px;font-size:13.5px;line-height:1.6}
+  .pickSum .ps-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+  .pickSum .ps-h span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .pickSum a{color:#B5567F;font-weight:600;cursor:pointer;font-size:13px}
+  .pickSum .ps-t{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;font-weight:600}
+  #catalog.hide,#basket.hide,#bSteps.hide,#pickSum.hide,#cEmpty.hide,#cClear.hide,.csec.hide{display:none}
 </style>
 </head>
 <body>
@@ -75,8 +129,19 @@
     <button class="tab" data-m="group" onclick="setMode('group')">Groupe / événement</button>
   </div>
 
+  <!-- BEAUTÉ : étapes + catalogue de prestations classé -->
+  <div class="bsteps hide" id="bSteps"><span class="st on" id="bs1">1 · Prestations</span><span class="st" id="bs2">2 · Créneau</span><span class="st" id="bs3">3 · Coordonnées</span></div>
+  <div class="hide" id="catalog">
+    <div class="csearch"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="cSearch" type="search" placeholder="Rechercher une prestation" autocomplete="off" aria-label="Rechercher une prestation"><button type="button" class="cx hide" id="cClear" aria-label="Effacer">✕</button></div>
+    <div class="ccats" id="cCats" role="tablist"></div>
+    <div id="cList"></div>
+    <div class="msg hide" id="cEmpty"></div>
+    <div class="basket hide" id="basket"><div class="bk-info"><b id="bkCount"></b><small id="bkMeta"></small></div><button type="button" class="btn gold" id="bkGo">Continuer →</button></div>
+  </div>
+
   <!-- ÉTAPE 1 : créneau -->
   <div class="card" id="step1">
+    <div class="pickSum hide" id="pickSum"></div>
     <div class="field" id="fieldPresta" style="display:none"><label>Prestation(s)</label><div id="prestaList"></div><button type="button" class="addPresta" id="addPresta">+ Ajouter une prestation</button><div id="prestaTotal"></div></div>
     <div class="field" id="fieldStaff" style="display:none"><label>Avec qui ?</label><select id="staff"></select></div>
     <div class="row">
@@ -195,7 +260,7 @@ $('brand').textContent=NAME;
     $('fieldParty').style.display='none';
     var fc=$('fieldChildren');if(fc)fc.style.display='none';
     var fa=$('fieldAllergens');if(fa){fa.querySelector('label').textContent='Remarque santé / allergie (optionnel)';fa.querySelector('input').placeholder='Ongles fragiles, grossesse, allergie…';}
-    $('fieldPresta').style.display='';
+    $('fieldPresta').style.display='none'; // remplacé par le catalogue classé
     var sb2=$('submit');if(sb2)sb2.textContent='Confirmer';
     $('addPresta').onclick=function(){addPrestaRow();};
     $('staff').onchange=loadSlots;
@@ -215,25 +280,7 @@ $('brand').textContent=NAME;
 /* ===== BEAUTÉ : prestations (jusqu'à 3) + praticien ===== */
 var PRESTA_OPTS='';        // HTML des <optgroup> mis en cache pour cloner les selects
 var MAX_PRESTA=3;
-async function initBeauty(){
-  // 1) Charger les prestations (avec durée) depuis /api/site
-  try{
-    var r=await fetch('/api/site?b='+encodeURIComponent(BLOG));var j=await r.json();
-    var carte=(j&&j.carte)||[];
-    var opts=carte.filter(function(d){return d&&d.name&&parseInt(d.dur,10)>0;});
-    if(!opts.length){showMsg("Prise de rendez-vous bientôt disponible.");return;}
-    var groups={};opts.forEach(function(d){var g=d.menu||'Prestations';(groups[g]=groups[g]||[]).push(d);});
-    var tmp=document.createElement('select');
-    Object.keys(groups).forEach(function(g){
-      var og=document.createElement('optgroup');og.label=g;
-      groups[g].forEach(function(d){var o=document.createElement('option');o.value=d.dur;o.setAttribute('data-name',d.name);o.textContent=d.name+' · '+d.dur+' min'+(d.price?(' · '+d.price):'');og.appendChild(o);});
-      tmp.appendChild(og);
-    });
-    PRESTA_OPTS=tmp.innerHTML;
-    $('prestaList').innerHTML='';
-    addPrestaRow();          // 1re prestation + calcul initial
-  }catch(e){showMsg("Erreur de chargement. Réessaie.");return;}
-}
+/* initBeauty : voir « catalogue classé » plus bas */
 function buildPrestaSelect(){
   var s=document.createElement('select');s.className='presta';s.innerHTML=PRESTA_OPTS;s.onchange=recomputePresta;return s;
 }
@@ -370,6 +417,7 @@ $('submit').onclick=async function(){
     $('okEmail').textContent=j.emailed?('Un email de confirmation a été envoyé à '+email+'.'+(BEAUTY&&j.manage?' Tu pourras y modifier ou annuler ton rendez-vous en un clic.':'')):(email?'':'Pense à noter ta réservation.');
     if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage;ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
     $('step2').classList.add('hide');$('step3').classList.remove('hide');window.scrollTo(0,0);
+    if(BEAUTY&&window.bDone)window.bDone();
   }catch(e){btn.disabled=false;btn.textContent=(BEAUTY?'Confirmer':'Réserver');fail("Erreur réseau. Réessaie.");}
   function ok(){}
 };
@@ -449,6 +497,170 @@ $('g_submit').onclick=async function(){
     $('gcard').classList.add('hide');$('gok').classList.remove('hide');window.scrollTo(0,0);
   }catch(e){btn.disabled=false;btn.textContent='Envoyer la demande';gfail("Erreur réseau. Réessaie.");}
 };
+
+/* Icônes de catégories (traits fins, currentColor) — partagées widget + app */
+var HP_ICONS={
+  hand:'<path d="M7.5 11.5V6.2a1.4 1.4 0 0 1 2.8 0v4.3M10.3 10.3V4.6a1.4 1.4 0 0 1 2.8 0v5.7M13.1 10.3V5.6a1.4 1.4 0 0 1 2.8 0v5.2M15.9 11V8.3a1.4 1.4 0 0 1 2.8 0v5.4A7.3 7.3 0 0 1 11.4 21h-.3a6.6 6.6 0 0 1-5.6-3.1L3.4 14.3a1.4 1.4 0 0 1 2.3-1.6l1.8 2.2"/>',
+  drop:'<path d="M12 3.2s6 6.4 6 10.8a6 6 0 0 1-12 0C6 9.6 12 3.2 12 3.2z"/><path d="M9.2 14.3a2.8 2.8 0 0 0 2.8 2.8"/>',
+  bottle:'<rect x="9.5" y="2.5" width="5" height="4" rx="1"/><path d="M8.6 6.5h6.8l1.1 3V19a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 7.5 19V9.5z"/><path d="M7.5 12.5h9"/>',
+  foot:'<path d="M8.4 21c-2.2 0-3.4-1.6-3.4-4.2 0-3.2 1.7-5.2 2.2-8.2.4-2.4 1.6-3.8 3.4-3.8 1.9 0 2.7 1.6 2.3 4-.5 3 1.6 4.4 1.6 7.4S12 21 8.4 21z"/><circle cx="15.6" cy="4.6" r="1.1"/><circle cx="18.1" cy="6.4" r=".95"/><circle cx="19.6" cy="9.1" r=".8"/>',
+  brow:'<path d="M3.5 8.5c3.2-3 8.4-3.6 13.6-1.4"/><path d="M3.5 15s3.2-4.2 8.5-4.2 8.5 4.2 8.5 4.2-3.2 4.2-8.5 4.2S3.5 15 3.5 15z"/><circle cx="12" cy="15" r="1.7"/>',
+  lash:'<path d="M3 11c2.6 3.3 5.6 4.8 9 4.8s6.4-1.5 9-4.8"/><path d="M6.2 14.1 4.6 16.8M9.9 15.5l-.6 3M14.1 15.5l.6 3M17.8 14.1l1.6 2.7"/>',
+  face:'<circle cx="12" cy="12" r="8.6"/><path d="M8.6 14.4a4.4 4.4 0 0 0 6.8 0"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.4"/>',
+  lotus:'<path d="M12 20.5c-4.1-1.9-7-5.4-7-9.8 3 0 5.5 1.5 7 4 1.5-2.5 4-4 7-4 0 4.4-2.9 7.9-7 9.8z"/><path d="M12 14.7c-.9-3.5-.9-7 0-11 .9 4 .9 7.5 0 11z"/>',
+  leg:'<path d="M9.5 2.5v8.2c0 2-1 3.8-1 6v4.8h4.2v-4.6l3.1-1.2c1.4-.6 1.9-1.6 1.9-3V2.5"/><path d="M12.7 6.5h4.5"/>',
+  lips:'<rect x="8.5" y="12" width="7" height="9" rx="1.2"/><path d="M9.6 12V7.2L14.4 4v8"/>',
+  scissors:'<circle cx="6.5" cy="6.5" r="2.8"/><circle cx="6.5" cy="17.5" r="2.8"/><path d="M8.8 8.3 20 18M8.8 15.7 20 6"/>',
+  sparkle:'<path d="M12 3.2l1.9 5.1 5.1 1.9-5.1 1.9L12 17.2l-1.9-5.1L5 10.2l5.1-1.9z"/><path d="M18.6 15.6l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/>',
+  star:'<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'
+};
+var HP_ICON_LIST=['hand','drop','bottle','foot','brow','lash','face','lotus','leg','lips','scissors','sparkle'];
+var HP_COLORS=['#E88FA8','#B48BD6','#6FB0C6','#E3A66B','#7FC29B','#D9817F','#8E9BDA','#C7AE6E'];
+function hpNorm(s){return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();}
+function hpAutoIcon(name){var n=hpNorm(name);
+  if(/pedi|pied/.test(n))return 'foot';
+  if(/fil|sourcil|brow/.test(n))return 'brow';
+  if(/cil|lash/.test(n))return 'lash';
+  if(/semi|vernis|polish/.test(n))return 'bottle';
+  if(/gel|resine|capsule|chablon|extension|faux ongle|ongles? artif/.test(n))return 'drop';
+  if(/manu|main|ongle|nail/.test(n))return 'hand';
+  if(/visage|soin|facial|peau/.test(n))return 'face';
+  if(/massage|spa|relax|detente/.test(n))return 'lotus';
+  if(/epil|cire|laser|jambe/.test(n))return 'leg';
+  if(/maquill|make|levre/.test(n))return 'lips';
+  if(/coiff|cheveu|hair|barb|coupe/.test(n))return 'scissors';
+  return 'sparkle';}
+function hpIcon(key,size){return '<svg viewBox="0 0 24 24" width="'+(size||22)+'" height="'+(size||22)+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(HP_ICONS[key]||HP_ICONS.sparkle)+'</svg>';}
+function hpCatIcon(name,map){return (map&&map[name]&&HP_ICONS[map[name]])?map[name]:hpAutoIcon(name);}
+function hpDur(m){m=parseInt(m,10)||0;if(m<60)return m+' min';var h=Math.floor(m/60),r=m%60;return h+'h'+(r?('0'+r).slice(-2):'');}
+function hpPriceNum(p){var s=String(p||'').replace(/\s/g,'');var m=s.match(/(\d+(?:[.,]\d{1,2})?)/);if(!m)return null;return parseFloat(m[1].replace(',','.'));}
+function hpCur(p){var s=String(p||'');if(/€|eur/i.test(s))return '€';if(/chf|\.-|fr\.?$/i.test(s))return 'CHF';return '';}
+function hpDefCur(list){var c='';(list||[]).some(function(d){c=hpCur(d&&d.price);return !!c;});return c;}
+function hpPrice(p,def){var s=String(p||'').trim();if(!s)return '';var n=hpPriceNum(s);if(n==null)return s;
+  if(/^(?:dès|des|à partir de|a partir de)?\s*\d+(?:[.,]\d{1,2})?\s*(?:\.-|-|chf|fr\.?|€|eur)?$/i.test(s)){var c=hpCur(s)||def||'';var pre=/^(dès|des|à partir|a partir)/i.test(s)?'dès ':'';var v=(n%1?n.toFixed(2):String(n));return pre+v+(c?' '+c:'');}
+  return s;}
+
+/* ===== BEAUTÉ : catalogue classé (catégories, recherche, panier) ===== */
+var CAT={items:[],groups:[],icons:{},def:'',open:''},BASKET=[];
+function hpEsc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+var CLOCK='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+function hexA(h,a){h=h.replace('#','');var n=parseInt(h,16);return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
+async function initBeauty(){
+  $('step1').classList.add('hide');$('fieldPresta').style.display='none';
+  $('bSteps').classList.remove('hide');$('catalog').classList.remove('hide');
+  $('cList').innerHTML='<div class="msg">Chargement des prestations…</div>';
+  try{
+    var r=await fetch('/api/site?b='+encodeURIComponent(BLOG));var j=await r.json();
+    var carte=((j&&j.carte)||[]).filter(function(d){return d&&d.name&&parseInt(d.dur,10)>0&&!d.off;});
+    if(!carte.length){$('cList').innerHTML='';$('cEmpty').textContent="Prise de rendez-vous bientôt disponible.";$('cEmpty').classList.remove('hide');return;}
+    CAT.icons=(j&&j.catIcons)||{};CAT.def=hpDefCur(carte);
+    var gmap={};CAT.groups=[];CAT.items=[];
+    carte.forEach(function(d,i){
+      var gname=d.menu||'Prestations',k=hpNorm(gname);
+      if(!gmap[k]){gmap[k]={key:'g'+CAT.groups.length,name:gname,items:[],color:HP_COLORS[CAT.groups.length%HP_COLORS.length],icon:hpCatIcon(gname,CAT.icons)};CAT.groups.push(gmap[k]);}
+      var it={i:i,name:d.name,dur:parseInt(d.dur,10),price:d.price||'',desc:d.desc||'',pop:!!d.pop,nw:!!d.nouveau,g:gmap[k]};
+      CAT.items.push(it);gmap[k].items.push(it);
+    });
+    var pops=CAT.items.filter(function(x){return x.pop;});
+    if(pops.length)CAT.groups.unshift({key:'gpop',name:'Populaires',items:pops,color:'#E88FA8',icon:'star',virtual:true});
+    var want=hpNorm(QS.get('cat')||''),first=CAT.groups[0];
+    if(want){CAT.groups.some(function(g){if(!g.virtual&&hpNorm(g.name).indexOf(want)>=0){first=g;return true;}return false;});}
+    CAT.open=first.key;
+    renderCats();renderCatList();
+    if(want&&first)setTimeout(function(){var el=document.getElementById('sec_'+first.key);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},150);
+  }catch(e){$('cList').innerHTML='';$('cEmpty').textContent="Erreur de chargement. Réessaie.";$('cEmpty').classList.remove('hide');}
+}
+function minPrice(g){var m=null;g.items.forEach(function(x){var n=hpPriceNum(x.price);if(n!=null&&(m==null||n<m))m=n;});return m;}
+function renderCats(){
+  $('cCats').innerHTML=CAT.groups.map(function(g){
+    return '<button type="button" class="ccat'+(g.key===CAT.open?' on':'')+'" data-k="'+g.key+'" role="tab"><span class="ci" style="background:'+hexA(g.color,.14)+';color:'+g.color+'">'+hpIcon(g.icon,22)+'</span>'+hpEsc(g.name)+'</button>';
+  }).join('');
+}
+function svcHtml(it,showCat){
+  var on=BASKET.indexOf(it.i)>=0,full=!on&&BASKET.length>=MAX_PRESTA,pr=hpPrice(it.price,CAT.def);
+  return '<div class="svc'+(on?' on':'')+(full?' dis':'')+'" data-i="'+it.i+'" role="button" tabindex="0" aria-pressed="'+on+'">'+
+    '<div class="sv-main">'+(showCat?'<div class="sv-cat">'+hpEsc(it.g.name)+'</div>':'')+
+    '<div class="sv-name">'+hpEsc(it.name)+(it.pop?'<span class="badge pop">★ Populaire</span>':'')+(it.nw?'<span class="badge new">Nouveau</span>':'')+'</div>'+
+    '<div class="sv-meta"><span class="du">'+CLOCK+hpDur(it.dur)+'</span>'+(pr?'<span>·</span><b>'+hpEsc(pr)+'</b>':'')+'</div>'+
+    (it.desc?'<div class="sv-desc">'+hpEsc(it.desc)+'</div>':'')+
+    '</div><span class="sv-add" aria-hidden="true">'+(on?'✓':'+')+'</span></div>';
+}
+function renderCatList(){
+  var q=hpNorm($('cSearch').value);
+  $('cClear').classList.toggle('hide',!q);$('cCats').classList.toggle('dim',!!q);$('cEmpty').classList.add('hide');
+  if(q){
+    var words=q.split(' ');
+    var res=CAT.items.filter(function(x){var t=hpNorm(x.name+' '+x.g.name+' '+x.desc);return words.every(function(w){return t.indexOf(w)>=0;});});
+    if(!res.length){$('cList').innerHTML='';$('cEmpty').textContent='Aucune prestation ne correspond à « '+$('cSearch').value.trim()+' ».';$('cEmpty').classList.remove('hide');return;}
+    $('cList').innerHTML='<div class="csec open"><div class="csec-b" style="padding-top:8px">'+res.map(function(x){return svcHtml(x,true);}).join('')+'</div></div>';
+    return;
+  }
+  $('cList').innerHTML=CAT.groups.map(function(g){
+    var mp=minPrice(g),n=g.items.length;
+    var sub=n+' prestation'+(n>1?'s':'')+(mp!=null?' · dès '+hpPrice(String(mp),CAT.def):'');
+    return '<div class="csec'+(g.key===CAT.open?' open':'')+'" id="sec_'+g.key+'" data-k="'+g.key+'">'+
+      '<div class="csec-h"><span class="ci" style="background:'+hexA(g.color,.14)+';color:'+g.color+'">'+hpIcon(g.icon,22)+'</span><div class="t"><b>'+hpEsc(g.name)+'</b><small>'+sub+'</small></div><span class="chev">⌄</span></div>'+
+      '<div class="csec-b">'+g.items.map(function(x){return svcHtml(x,false);}).join('')+'</div></div>';
+  }).join('');
+}
+function openCat(k,scroll){
+  CAT.open=(CAT.open===k&&!scroll)?'':k;
+  document.querySelectorAll('#cList .csec').forEach(function(s){s.classList.toggle('open',s.getAttribute('data-k')===CAT.open);});
+  document.querySelectorAll('#cCats .ccat').forEach(function(c){c.classList.toggle('on',c.getAttribute('data-k')===CAT.open);});
+  var chip=document.querySelector('#cCats .ccat.on');if(chip&&chip.scrollIntoView)chip.scrollIntoView({block:'nearest',inline:'center'});
+  if(scroll&&CAT.open){var el=document.getElementById('sec_'+CAT.open);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+function itemByIdx(i){for(var k=0;k<CAT.items.length;k++)if(CAT.items[k].i===i)return CAT.items[k];return null;}
+function toggleSvc(i){
+  var p=BASKET.indexOf(i);
+  if(p>=0)BASKET.splice(p,1);
+  else{if(BASKET.length>=MAX_PRESTA){flashBasket(MAX_PRESTA+' prestations maximum par rendez-vous');return;}BASKET.push(i);}
+  document.querySelectorAll('#cList .svc').forEach(function(el){var ii=parseInt(el.getAttribute('data-i'),10),on=BASKET.indexOf(ii)>=0;
+    el.classList.toggle('on',on);el.classList.toggle('dis',!on&&BASKET.length>=MAX_PRESTA);el.setAttribute('aria-pressed',on);el.querySelector('.sv-add').textContent=on?'✓':'+';});
+  updateBasket();
+}
+var _flashT=null;
+function flashBasket(m){$('bkMeta').textContent=m;clearTimeout(_flashT);_flashT=setTimeout(updateBasket,2200);}
+function updateBasket(){
+  var its=BASKET.map(itemByIdx).filter(Boolean),dur=0,tot=0,allP=true;
+  its.forEach(function(x){dur+=x.dur;var n=hpPriceNum(x.price);if(n==null)allP=false;else tot+=n;});
+  sel.dur=dur;sel.service=its.map(function(x){return x.name;}).join(' + ');
+  $('basket').classList.toggle('hide',!its.length);
+  $('bkCount').textContent=its.length+' prestation'+(its.length>1?'s':'')+' sélectionnée'+(its.length>1?'s':'');
+  $('bkMeta').textContent=hpDur(dur)+(allP&&its.length?' · '+hpPrice(String(Math.round(tot*100)/100),CAT.def):'');
+}
+function renderPickSum(){
+  var its=BASKET.map(itemByIdx).filter(Boolean),tot=0,allP=true;
+  var h='<div class="ps-h"><span>Tes prestations</span><a id="psEdit">Modifier</a></div>';
+  its.forEach(function(x){var pr=hpPrice(x.price,CAT.def),n=hpPriceNum(x.price);if(n==null)allP=false;else tot+=n;h+='<div>'+hpEsc(x.name)+' <span style="color:var(--muted)">· '+hpDur(x.dur)+(pr?' · '+hpEsc(pr):'')+'</span></div>';});
+  if(its.length>1||allP)h+='<div class="ps-t">Total : '+hpDur(sel.dur)+(allP?' · '+hpPrice(String(Math.round(tot*100)/100),CAT.def):'')+'</div>';
+  $('pickSum').innerHTML=h;$('pickSum').classList.remove('hide');
+  $('psEdit').onclick=function(){bView('cat');};
+}
+function bSteps(n){[1,2,3].forEach(function(k){var e=$('bs'+k);e.classList.toggle('on',k===n);e.classList.toggle('done',k<n);});}
+function bView(v){
+  $('catalog').classList.toggle('hide',v!=='cat');
+  $('step1').classList.toggle('hide',v!=='slot');
+  if(v==='cat'||v==='slot')$('step2').classList.add('hide');
+  bSteps(v==='cat'?1:v==='slot'?2:3);
+  window.scrollTo(0,0);
+}
+window.bDone=function(){$('bSteps').classList.add('hide');$('catalog').classList.add('hide');};
+if(BEAUTY){
+  $('cList').addEventListener('click',function(e){
+    var h=e.target.closest('.csec-h');if(h){openCat(h.parentNode.getAttribute('data-k'),false);return;}
+    var s=e.target.closest('.svc');if(s)toggleSvc(parseInt(s.getAttribute('data-i'),10));
+  });
+  $('cList').addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var s=e.target.closest('.svc');if(s){e.preventDefault();toggleSvc(parseInt(s.getAttribute('data-i'),10));}});
+  $('cCats').addEventListener('click',function(e){var c=e.target.closest('.ccat');if(!c)return;if($('cSearch').value){$('cSearch').value='';renderCatList();}openCat(c.getAttribute('data-k'),true);});
+  $('cSearch').addEventListener('input',renderCatList);
+  $('cClear').onclick=function(){$('cSearch').value='';renderCatList();$('cSearch').focus();};
+  $('bkGo').onclick=function(){if(!BASKET.length)return;updateBasket();renderPickSum();bView('slot');loadSlots();};
+  $('bs1').onclick=function(){if(this.classList.contains('done'))bView('cat');};
+  $('bs2').onclick=function(){if(this.classList.contains('done')){bView('slot');}};
+  $('toStep2').addEventListener('click',function(){if(!this.disabled)bSteps(3);});
+  $('back2').addEventListener('click',function(){bSteps(2);});
+}
 </script>
 </body>
 </html>

@@ -440,6 +440,44 @@
     .navr{min-width:0}
     .bsel{max-width:112px;min-width:0;flex-shrink:1}
   }
+    /* Beauté : éditeur « Mes prestations » classé par catégorie */
+  .pc-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .pc-top small{flex:1;min-width:180px;font-size:12px;color:var(--muted);line-height:1.45}
+  .pc-cat{border:1px solid var(--line);border-radius:16px;margin-bottom:10px;background:rgba(255,255,255,.6);overflow:hidden}
+  body.dark .pc-cat{background:rgba(33,28,22,.5)}
+  .pc-head{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 12px}
+  .pc-ico{width:38px;height:38px;border-radius:11px;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;padding:0}
+  .pc-name{flex:1;min-width:0;font-weight:600;font-size:15px;border:1px solid transparent!important;background:transparent!important;padding:7px 8px!important;border-radius:9px}
+  .pc-name:hover,.pc-name:focus{border-color:var(--line)!important;background:#fff!important}
+  body.dark .pc-name:focus{background:#241E17!important}
+  .pc-cnt{font-size:11.5px;font-weight:700;color:var(--muted);background:var(--gold-soft,rgba(196,162,101,.14));border-radius:100px;padding:3px 9px;white-space:nowrap}
+  .pc-ib{width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;font-size:13px;line-height:1;flex-shrink:0;padding:0}
+  .pc-ib:hover{color:var(--ink);border-color:var(--gold)}
+  .pc-ib.chev{transition:transform .2s}
+  .pc-cat.open .pc-ib.chev{transform:rotate(180deg)}
+  .pc-icons{display:none;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+  .pc-icons.on{display:flex}
+  .pc-icons button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .pc-icons button.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+  .pc-body{display:none;padding:0 10px 10px}
+  .pc-cat.open .pc-body{display:block}
+  .pc-row{border:1px solid var(--line);border-radius:12px;padding:9px;margin-bottom:8px;background:#fff}
+  body.dark .pc-row{background:#241E17;border-color:#332B22}
+  .pc-row.off{opacity:.6}
+  .pc-row input{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit;font-size:13.5px;background:var(--surface,#fff);color:var(--ink);outline:none}
+  .pc-row input:focus{border-color:var(--gold)}
+  .pc-row input[type=checkbox]{padding:0;width:auto}
+  body.beauty #s_carte button[onclick="siteAddDish()"]{display:none}
+  .pc-r1{display:flex;gap:6px;margin-bottom:6px}
+  .pc-r1 input{min-width:0}
+  .pc-r2{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+  .pc-tg{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:100px;padding:5px 10px;cursor:pointer;user-select:none;margin:0;text-transform:none;letter-spacing:0}
+  .pc-tg input{width:auto;margin:0}
+  .pc-tg.on{color:var(--ink);border-color:var(--gold);background:var(--gold-soft,rgba(196,162,101,.14))}
+  .pc-sp{flex:1}
+  .rs-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:11.5px;color:var(--muted)}
+  .rs-legend span{display:inline-flex;align-items:center;gap:6px}
+  .rs-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
   /* Gestion RDV par la cliente : toasts + bouton notifications */
   #clToasts{position:fixed;top:14px;right:14px;z-index:9999;display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 28px))}
   .cltoast{display:flex;gap:11px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-left:4px solid #E88FA8;border-radius:16px;padding:12px 14px;box-shadow:0 14px 40px rgba(26,21,16,.18);cursor:pointer;animation:rise .3s ease both;transition:opacity .35s,transform .35s}
@@ -2723,6 +2761,7 @@ window.loadResa=async function(){
   __resaCache=rows;
   if(_isBeauty()&&window._clCheck){window._clCheck(rows,!window.__clInit);window.__clInit=true;}
   renderResaGrid(start,rows);
+  if(window._renderResaLegend)try{window._renderResaLegend(rows);}catch(e){}
   var covers=0,online=0,arrived=0,late=0,noshow=0;rows.forEach(function(x){if(x.status!=='cancelled'){covers+=(+x.covers||0);if((x.source||'').toLowerCase().indexOf('site')>=0)online++;}if(x.status==='arrived')arrived++;else if(x.status==='no_show')noshow++;else if(_resaLate(x))late++;});
   var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=v;};
   set('rs_covers',covers);set('rs_count',rows.length);set('rs_online',online);
@@ -2856,6 +2895,7 @@ function _resaEv(x){
   else if(x.status==='arrived'){st=';background:rgba(46,158,107,.16);border:1px solid var(--vert,#2E9E6B);border-left-width:3px;color:#1c6b47';badge='✓ ';suffix=beauty?' · arrivée':' · arrivé';}
   else if(x.status==='no_show'){st=';opacity:.5;text-decoration:line-through;color:#6b655c';badge='🚫 ';suffix=' · no-show';}
   else if(_resaLate(x)){st=';background:rgba(201,86,79,.14);border:1px solid var(--rouge,#C9564F);border-left-width:3px;color:#a23c36';badge='⏰ ';suffix=' · en retard';}
+  if(beauty&&!st&&window._catColorOf){var _cc=window._catColorOf(x.service);if(_cc)st=';border-left-color:'+_cc.col;}
   if(beauty){
     if(x.status==='cancelled'&&x.client_action==='cancelled')suffix+=' · annulé par la cliente';
     else if(x.status!=='cancelled'&&x.status!=='no_show'){
@@ -3745,8 +3785,10 @@ window.loadSite=async function(){
   set('si_phone',i.phone);set('si_resa',i.resa);set('si_addr',i.address);
   if(__site.hero&&document.getElementById('heroImg'))document.getElementById('heroImg').src=__site.hero;
   renderSiteCarte();renderSiteHours();
+  if(document.body.classList.contains('beauty')&&window.loadResa)window.loadResa(); // couleurs de l'agenda par catégorie
 };
 function renderSiteCarte(){var box=document.getElementById('siteCarte');if(!box)return;var h='';
+  if(document.body.classList.contains('beauty')&&typeof renderPrestaCats==='function'){renderPrestaCats();return;}
   var beauty=document.body.classList.contains('beauty');
   var phCat=beauty?'Catégorie (Mains, Pieds, Visage…)':'Carte (Brunch, Lounge, Café…)';
   var phSub=beauty?'Sous-catégorie (facultatif)':'Sous-section (Smash Burgers…)';
@@ -3767,6 +3809,126 @@ function renderSiteCarte(){var box=document.getElementById('siteCarte');if(!box)
 function renderSiteHours(){var box=document.getElementById('siteHours');if(!box)return;var h='';
   (__site.hours||[]).forEach(function(d,i){h+='<div class="cf-tr"><input placeholder="Jour / ambiance" title="Brunch, Lounge, Mar–Dim…" style="max-width:130px" value="'+_esc(d.d||'')+'" oninput="siteEditHour('+i+',\'d\',this.value)"><input placeholder="Mer–Dim · 10h–16h" value="'+_esc(d.h||'')+'" oninput="siteEditHour('+i+',\'h\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="siteDelHour('+i+')">✕</span></div>';});
   box.innerHTML=h||'<div style="font-size:12.5px;color:var(--muted)">Aucun horaire. Ajoute une ligne.</div>';}
+/* Icônes de catégories (traits fins, currentColor) — partagées widget + app */
+var HP_ICONS={
+  hand:'<path d="M7.5 11.5V6.2a1.4 1.4 0 0 1 2.8 0v4.3M10.3 10.3V4.6a1.4 1.4 0 0 1 2.8 0v5.7M13.1 10.3V5.6a1.4 1.4 0 0 1 2.8 0v5.2M15.9 11V8.3a1.4 1.4 0 0 1 2.8 0v5.4A7.3 7.3 0 0 1 11.4 21h-.3a6.6 6.6 0 0 1-5.6-3.1L3.4 14.3a1.4 1.4 0 0 1 2.3-1.6l1.8 2.2"/>',
+  drop:'<path d="M12 3.2s6 6.4 6 10.8a6 6 0 0 1-12 0C6 9.6 12 3.2 12 3.2z"/><path d="M9.2 14.3a2.8 2.8 0 0 0 2.8 2.8"/>',
+  bottle:'<rect x="9.5" y="2.5" width="5" height="4" rx="1"/><path d="M8.6 6.5h6.8l1.1 3V19a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 7.5 19V9.5z"/><path d="M7.5 12.5h9"/>',
+  foot:'<path d="M8.4 21c-2.2 0-3.4-1.6-3.4-4.2 0-3.2 1.7-5.2 2.2-8.2.4-2.4 1.6-3.8 3.4-3.8 1.9 0 2.7 1.6 2.3 4-.5 3 1.6 4.4 1.6 7.4S12 21 8.4 21z"/><circle cx="15.6" cy="4.6" r="1.1"/><circle cx="18.1" cy="6.4" r=".95"/><circle cx="19.6" cy="9.1" r=".8"/>',
+  brow:'<path d="M3.5 8.5c3.2-3 8.4-3.6 13.6-1.4"/><path d="M3.5 15s3.2-4.2 8.5-4.2 8.5 4.2 8.5 4.2-3.2 4.2-8.5 4.2S3.5 15 3.5 15z"/><circle cx="12" cy="15" r="1.7"/>',
+  lash:'<path d="M3 11c2.6 3.3 5.6 4.8 9 4.8s6.4-1.5 9-4.8"/><path d="M6.2 14.1 4.6 16.8M9.9 15.5l-.6 3M14.1 15.5l.6 3M17.8 14.1l1.6 2.7"/>',
+  face:'<circle cx="12" cy="12" r="8.6"/><path d="M8.6 14.4a4.4 4.4 0 0 0 6.8 0"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.4"/>',
+  lotus:'<path d="M12 20.5c-4.1-1.9-7-5.4-7-9.8 3 0 5.5 1.5 7 4 1.5-2.5 4-4 7-4 0 4.4-2.9 7.9-7 9.8z"/><path d="M12 14.7c-.9-3.5-.9-7 0-11 .9 4 .9 7.5 0 11z"/>',
+  leg:'<path d="M9.5 2.5v8.2c0 2-1 3.8-1 6v4.8h4.2v-4.6l3.1-1.2c1.4-.6 1.9-1.6 1.9-3V2.5"/><path d="M12.7 6.5h4.5"/>',
+  lips:'<rect x="8.5" y="12" width="7" height="9" rx="1.2"/><path d="M9.6 12V7.2L14.4 4v8"/>',
+  scissors:'<circle cx="6.5" cy="6.5" r="2.8"/><circle cx="6.5" cy="17.5" r="2.8"/><path d="M8.8 8.3 20 18M8.8 15.7 20 6"/>',
+  sparkle:'<path d="M12 3.2l1.9 5.1 5.1 1.9-5.1 1.9L12 17.2l-1.9-5.1L5 10.2l5.1-1.9z"/><path d="M18.6 15.6l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/>',
+  star:'<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>'
+};
+var HP_ICON_LIST=['hand','drop','bottle','foot','brow','lash','face','lotus','leg','lips','scissors','sparkle'];
+var HP_COLORS=['#E88FA8','#B48BD6','#6FB0C6','#E3A66B','#7FC29B','#D9817F','#8E9BDA','#C7AE6E'];
+function hpNorm(s){return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();}
+function hpAutoIcon(name){var n=hpNorm(name);
+  if(/pedi|pied/.test(n))return 'foot';
+  if(/fil|sourcil|brow/.test(n))return 'brow';
+  if(/cil|lash/.test(n))return 'lash';
+  if(/semi|vernis|polish/.test(n))return 'bottle';
+  if(/gel|resine|capsule|chablon|extension|faux ongle|ongles? artif/.test(n))return 'drop';
+  if(/manu|main|ongle|nail/.test(n))return 'hand';
+  if(/visage|soin|facial|peau/.test(n))return 'face';
+  if(/massage|spa|relax|detente/.test(n))return 'lotus';
+  if(/epil|cire|laser|jambe/.test(n))return 'leg';
+  if(/maquill|make|levre/.test(n))return 'lips';
+  if(/coiff|cheveu|hair|barb|coupe/.test(n))return 'scissors';
+  return 'sparkle';}
+function hpIcon(key,size){return '<svg viewBox="0 0 24 24" width="'+(size||22)+'" height="'+(size||22)+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(HP_ICONS[key]||HP_ICONS.sparkle)+'</svg>';}
+function hpCatIcon(name,map){return (map&&map[name]&&HP_ICONS[map[name]])?map[name]:hpAutoIcon(name);}
+function hpDur(m){m=parseInt(m,10)||0;if(m<60)return m+' min';var h=Math.floor(m/60),r=m%60;return h+'h'+(r?('0'+r).slice(-2):'');}
+function hpPriceNum(p){var s=String(p||'').replace(/\s/g,'');var m=s.match(/(\d+(?:[.,]\d{1,2})?)/);if(!m)return null;return parseFloat(m[1].replace(',','.'));}
+function hpCur(p){var s=String(p||'');if(/€|eur/i.test(s))return '€';if(/chf|\.-|fr\.?$/i.test(s))return 'CHF';return '';}
+function hpDefCur(list){var c='';(list||[]).some(function(d){c=hpCur(d&&d.price);return !!c;});return c;}
+function hpPrice(p,def){var s=String(p||'').trim();if(!s)return '';var n=hpPriceNum(s);if(n==null)return s;
+  if(/^(?:dès|des|à partir de|a partir de)?\s*\d+(?:[.,]\d{1,2})?\s*(?:\.-|-|chf|fr\.?|€|eur)?$/i.test(s)){var c=hpCur(s)||def||'';var pre=/^(dès|des|à partir|a partir)/i.test(s)?'dès ':'';var v=(n%1?n.toFixed(2):String(n));return pre+v+(c?' '+c:'');}
+  return s;}
+
+/* ===== Beauté : « Mes prestations » classées par catégorie (édition) ===== */
+window.__pcOpen=window.__pcOpen||{};window.__pcIconOpen='';
+function _pcGroups(){var gs=[],map={};(__site.carte||[]).forEach(function(d,i){var nm=_cleanStr(d.menu),k=_normKey(nm)||'__none';if(!map[k]){map[k]={k:k,name:nm,idx:[]};gs.push(map[k]);}map[k].idx.push(i);});return gs;}
+function _pcFind(k){var g=null;_pcGroups().some(function(x){if(x.k===k){g=x;return true;}return false;});return g;}
+function _pcKey(el){var c=el.closest('.pc-cat');return c?c.getAttribute('data-k'):'';}
+function renderPrestaCats(){
+  var box=document.getElementById('siteCarte');if(!box)return;
+  __site.catIcons=__site.catIcons||{};
+  var gs=_pcGroups(),h='';
+  var wurl=location.origin+'/reserver.html?b='+encodeURIComponent(window.currentBlog||'')+'&v=beauty&name='+encodeURIComponent(((document.getElementById('brandTitle')||{}).textContent)||'');
+  h+='<div class="pc-top"><small>Tes prestations sont classées par catégorie, comme elles apparaissent à tes clientes. Renomme une catégorie en cliquant sur son nom, change son icône en cliquant dessus.</small><a class="btn ghost sm" href="'+_esc(wurl)+'" target="_blank" rel="noopener">👁 Voir comme mes clientes</a></div>';
+  if(!gs.length)h+='<div style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">Aucune prestation. Crée ta première catégorie (Mains, Pieds, Visage…).</div>';
+  gs.forEach(function(g,gi){
+    var col=HP_COLORS[gi%HP_COLORS.length],ico=g.name?hpCatIcon(g.name,__site.catIcons):'sparkle';
+    var open=(window.__pcOpen[g.k]!==undefined)?window.__pcOpen[g.k]:(gs.length<=1||g.k==='__none');
+    h+='<div class="pc-cat'+(open?' open':'')+'" data-k="'+_esc(g.k)+'">'
+      +'<div class="pc-head"><button type="button" class="pc-ico" title="Changer l\'icône" style="background:'+col+'22;color:'+col+'" onclick="pcIconToggle(this)">'+hpIcon(ico,21)+'</button>'
+      +'<input class="pc-name" value="'+_esc(g.name)+'" placeholder="Nom de la catégorie" onchange="pcRename(this)">'
+      +'<span class="pc-cnt">'+g.idx.length+'</span>'
+      +'<button type="button" class="pc-ib" title="Monter la catégorie" onclick="pcCatMove(this,-1)"'+(gi===0?' disabled style="opacity:.35"':'')+'>↑</button>'
+      +'<button type="button" class="pc-ib" title="Descendre la catégorie" onclick="pcCatMove(this,1)"'+(gi===gs.length-1?' disabled style="opacity:.35"':'')+'>↓</button>'
+      +'<button type="button" class="pc-ib chev" title="Ouvrir / fermer" onclick="pcToggle(this)">⌄</button></div>'
+      +'<div class="pc-icons'+(window.__pcIconOpen===g.k?' on':'')+'">'+HP_ICON_LIST.map(function(key){return '<button type="button" class="'+(key===ico?'on':'')+'" style="color:'+col+'" title="'+key+'" onclick="pcIconSet(this,\''+key+'\')">'+hpIcon(key,20)+'</button>';}).join('')+'</div>'
+      +'<div class="pc-body">';
+    g.idx.forEach(function(i,pos){var d=__site.carte[i];
+      h+='<div class="pc-row'+(d.off?' off':'')+'">'
+        +'<div class="pc-r1"><input placeholder="Nom de la prestation" value="'+_esc(d.name||'')+'" oninput="siteEditDish('+i+',\'name\',this.value)" style="flex:1">'
+        +'<input placeholder="Prix" value="'+_esc(d.price||'')+'" oninput="siteEditDish('+i+',\'price\',this.value)" style="width:74px;flex:0 0 74px">'
+        +'<input placeholder="Min" title="Durée en minutes (ex. 45)" inputmode="numeric" value="'+_esc(d.dur||'')+'" oninput="siteEditDish('+i+',\'dur\',this.value)" style="width:62px;flex:0 0 62px"></div>'
+        +'<input placeholder="Description (facultatif)" value="'+_esc(d.desc||'')+'" oninput="siteEditDish('+i+',\'desc\',this.value)" style="width:100%">'
+        +'<div class="pc-r2">'
+        +'<label class="pc-tg'+(d.pop?' on':'')+'"><input type="checkbox"'+(d.pop?' checked':'')+' onchange="pcFlag('+i+',\'pop\',this.checked)">★ Populaire</label>'
+        +'<label class="pc-tg'+(d.nouveau?' on':'')+'"><input type="checkbox"'+(d.nouveau?' checked':'')+' onchange="pcFlag('+i+',\'nouveau\',this.checked)">Nouveau</label>'
+        +'<label class="pc-tg'+(!d.off?' on':'')+'" title="Décoché : visible sur ton site mais pas réservable en ligne"><input type="checkbox"'+(!d.off?' checked':'')+' onchange="pcFlag('+i+',\'off\',!this.checked)">Réservable en ligne</label>'
+        +'<span class="pc-sp"></span>'
+        +'<button type="button" class="pc-ib" title="Monter" onclick="pcRowMove('+i+',-1)"'+(pos===0?' disabled style="opacity:.35"':'')+'>↑</button>'
+        +'<button type="button" class="pc-ib" title="Descendre" onclick="pcRowMove('+i+',1)"'+(pos===g.idx.length-1?' disabled style="opacity:.35"':'')+'>↓</button>'
+        +'<button type="button" class="pc-ib" title="Supprimer" onclick="siteDelDish('+i+')">✕</button>'
+        +'</div></div>';
+    });
+    h+='<button type="button" class="btn ghost sm" onclick="pcAdd(this)">+ Prestation'+(g.name?' dans « '+_esc(g.name)+' »':'')+'</button></div></div>';
+  });
+  h+='<button type="button" class="btn ghost sm" style="margin-top:4px" onclick="pcNewCat()">+ Nouvelle catégorie</button>';
+  box.innerHTML=h;
+}
+window.pcToggle=function(el){var k=_pcKey(el),c=el.closest('.pc-cat');var on=!c.classList.contains('open');c.classList.toggle('open',on);window.__pcOpen[k]=on;};
+window.pcIconToggle=function(el){var k=_pcKey(el);window.__pcIconOpen=(window.__pcIconOpen===k)?'':k;var p=el.closest('.pc-cat').querySelector('.pc-icons');p.classList.toggle('on',window.__pcIconOpen===k);};
+window.pcIconSet=function(el,key){var g=_pcFind(_pcKey(el));if(!g||!g.name)return;__site.catIcons=__site.catIcons||{};__site.catIcons[g.name]=key;window.__pcIconOpen='';renderSiteCarte();};
+window.pcRename=function(el){var g=_pcFind(_pcKey(el));if(!g)return;var nv=_cleanStr(el.value);if(!nv){el.value=g.name;return;}
+  var tgt=_pcFind(_normKey(nv));if(tgt&&tgt.k!==g.k)nv=tgt.name; // fusion avec une catégorie existante (même graphie)
+  g.idx.forEach(function(i){__site.carte[i].menu=nv;});
+  __site.catIcons=__site.catIcons||{};if(g.name&&__site.catIcons[g.name]&&!__site.catIcons[nv]){__site.catIcons[nv]=__site.catIcons[g.name];}if(g.name&&g.name!==nv)delete __site.catIcons[g.name];
+  window.__pcOpen[_normKey(nv)]=window.__pcOpen[g.k];renderSiteCarte();};
+window.pcCatMove=function(el,dir){var gs=_pcGroups(),k=_pcKey(el),p=-1;gs.forEach(function(g,i){if(g.k===k)p=i;});var q=p+dir;if(p<0||q<0||q>=gs.length)return;
+  var t=gs[p];gs[p]=gs[q];gs[q]=t;var out=[];gs.forEach(function(g){g.idx.forEach(function(i){out.push(__site.carte[i]);});});__site.carte=out;renderSiteCarte();};
+window.pcRowMove=function(i,dir){var c=__site.carte,k=_normKey(c[i].menu)||'__none',j=i+dir;while(j>=0&&j<c.length&&(_normKey(c[j].menu)||'__none')!==k)j+=dir;if(j<0||j>=c.length)return;var t=c[i];c[i]=c[j];c[j]=t;renderSiteCarte();};
+window.pcFlag=function(i,k,v){var d=__site.carte[i];if(!d)return;if(v)d[k]=true;else delete d[k];renderSiteCarte();};
+window.pcAdd=function(el){var g=_pcFind(_pcKey(el));var nm=g?g.name:'';var at=g&&g.idx.length?g.idx[g.idx.length-1]+1:__site.carte.length;
+  __site.carte.splice(at,0,{menu:nm,section:'',name:'',price:'',desc:'',dur:''});window.__pcOpen[g?g.k:'__none']=true;renderSiteCarte();
+  var rows=document.querySelectorAll('.pc-cat[data-k="'+(g?g.k:'__none')+'"] .pc-row');var last=rows[rows.length-1];if(last){var inp=last.querySelector('input');if(inp)inp.focus();}};
+window.pcNewCat=function(){var base='Nouvelle catégorie',nm=base,n=2;while(_pcFind(_normKey(nm)))nm=base+' '+(n++);
+  __site.carte=__site.carte||[];__site.carte.push({menu:nm,section:'',name:'',price:'',desc:'',dur:''});window.__pcOpen[_normKey(nm)]=true;renderSiteCarte();
+  var c=document.querySelector('.pc-cat[data-k="'+_normKey(nm)+'"] .pc-name');if(c){c.focus();c.select();}};
+/* Agenda beauté : couleur par catégorie de prestation */
+window._catColorOf=function(service){
+  var carte=(window.__site&&__site.carte)||[];if(!carte.length||!service)return null;
+  if(!window.__catMap||window.__catMapSrc!==carte){var m={},order={},n=0;carte.forEach(function(d){var ck=_normKey(d.menu);if(!ck)return;if(order[ck]==null){order[ck]=n++;}var nk=_normKey(d.name),cur=m[nk],cat=_cleanStr(d.menu);if(cur===undefined)m[nk]={cat:cat,col:HP_COLORS[order[ck]%HP_COLORS.length]};else if(cur&&_normKey(cur.cat)!==ck)m[nk]=0; /* même nom dans 2 catégories → pas de couleur */});window.__catMap=m;window.__catMapSrc=carte;}
+  var first=String(service).split(' + ')[0];return window.__catMap[_normKey(first)]||null;
+};
+window._renderResaLegend=function(rows){
+  var grid=document.getElementById('rs_grid');if(!grid)return;var lg=document.getElementById('rs_legend');
+  if(!_isBeauty()){if(lg)lg.remove();return;}
+  var seen={},items=[];(rows||[]).forEach(function(x){if(x.status==='cancelled')return;var c=window._catColorOf(x.service);if(c&&!seen[c.cat]){seen[c.cat]=1;items.push(c);}});
+  if(!items.length){if(lg)lg.remove();return;}
+  if(!lg){lg=document.createElement('div');lg.id='rs_legend';lg.className='rs-legend';grid.parentNode.insertBefore(lg,grid.nextSibling);}
+  lg.innerHTML=items.map(function(c){return '<span><i style="background:'+c.col+'"></i>'+_esc(c.cat)+'</span>';}).join('');
+};
+
 window.siteAddDish=function(){__site.carte=__site.carte||[];__site.carte.push({menu:'',section:'',name:'',price:'',desc:'',dur:''});renderSiteCarte();};
 window.siteEditDish=function(i,k,v){if(__site.carte[i])__site.carte[i][k]=v;};
 window.siteDelDish=function(i){__site.carte.splice(i,1);renderSiteCarte();};
