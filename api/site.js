@@ -27,7 +27,12 @@ module.exports = async function handler(req, res) {
     const clean = function (s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); };
     const carte = (Array.isArray(data.carte) ? data.carte : []).map(function (d) {
       d = d || {};
-      return { menu: clean(d.menu), section: clean(d.section), name: clean(d.name), price: clean(d.price), desc: clean(d.desc), dur: clean(d.dur) };
+      const o = { menu: clean(d.menu), section: clean(d.section), name: clean(d.name), price: clean(d.price), desc: clean(d.desc), dur: clean(d.dur) };
+      // Beauté (additif) : badges et visibilité en ligne — absents = comportement d'avant
+      if (d.pop) o.pop = true;
+      if (d.nouveau) o.nouveau = true;
+      if (d.off) o.off = true;
+      return o;
     });
     const hours = (Array.isArray(data.hours) ? data.hours : []).map(function (d) {
       d = d || {};
@@ -36,7 +41,9 @@ module.exports = async function handler(req, res) {
     const info0 = data.info || {};
     const info = {};
     Object.keys(info0).forEach(function (k) { info[k] = clean(info0[k]); });
-    return res.status(200).json({ carte: carte, hours: hours, info: info, name: clean(data.name) });
+    const catIcons = {};
+    if (data.catIcons && typeof data.catIcons === "object") Object.keys(data.catIcons).forEach(function (k) { const v = clean(data.catIcons[k]); if (/^[a-z]{2,12}$/.test(v)) catIcons[clean(k)] = v; });
+    return res.status(200).json({ carte: carte, hours: hours, info: info, name: clean(data.name), catIcons: catIcons });
   } catch (e) {
     return res.status(502).json({ error: String(e) });
   }
