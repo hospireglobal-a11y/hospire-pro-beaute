@@ -475,6 +475,13 @@
   .pc-tg input{width:auto;margin:0}
   .pc-tg.on{color:var(--ink);border-color:var(--gold);background:var(--gold-soft,rgba(196,162,101,.14))}
   .pc-sp{flex:1}
+  .pc-rule{font-size:11.5px;color:var(--muted);margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .pc-rule a{color:var(--gold);font-weight:700;cursor:pointer}
+  .pc-adv{display:none;margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px}
+  .pc-adv.on{display:block}
+  .pc-adv .lbl{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 6px}
+  .pc-adv select{border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:13px;background:var(--surface,#fff);color:var(--ink)}
+  .cf-rooms .cf-tr input[type=number]{max-width:92px}
   .rs-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 2px 0;font-size:11.5px;color:var(--muted)}
   .rs-legend span{display:inline-flex;align-items:center;gap:6px}
   .rs-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
@@ -1286,6 +1293,12 @@
   <div style="margin:6px 0 4px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600">Tables</div>
   <div id="cf_tables"></div>
   <button class="btn ghost sm" style="margin:8px 0 16px" onclick="cfAddTable()">+ Ajouter une table</button>
+  <div id="cf_roomsBox" class="cf-rooms" style="display:none;margin:0 0 16px">
+    <div style="margin:6px 0 4px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600">Salles & espaces (facultatif)</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.45">Ex. une suite privée (capacité 1) ou un espace wellness (capacité = nombre de personnes en même temps). Ensuite, dans « Mes prestations », indique quelle prestation utilise quelle salle : elle ne sera jamais réservée au-delà de sa capacité.</div>
+    <div id="cf_rooms"></div>
+    <button class="btn ghost sm" style="margin-top:4px" onclick="cfAddRoom()">+ Ajouter une salle</button>
+  </div>
   <div style="margin:6px 0 4px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600">Horaires de service</div>
   <p style="font-size:12px;color:var(--muted);margin:0 0 8px">Ex. <code>12:00-14:00, 19:00-22:00</code> — laisse vide si fermé.</p>
   <div id="cf_hours"></div>
@@ -2903,7 +2916,7 @@ function _resaEv(x){
       else if(x.prev_date_time&&x.client_action==='moved'){if(!badge)badge='↻ ';suffix+=' · déplacé par la cliente';}
     }
   }
-  var who=beauty?_staffName(x.staff_id):_tableName(x.table_id);
+  var who=beauty?_resaWho(x):_tableName(x.table_id);
   if(who&&x.status!=='cancelled'&&x.status!=='no_show')suffix+=' · '+_esc(who);
   var line2=beauty?_esc(x.service||'Rendez-vous'):((+x.covers||0)+' couverts');
   return '<div class="rev-ev'+full+'" style="'+st+'" onclick="openResaReal(\''+x.id+'\')"><b>'+badge+hh+' · '+_esc(x.name||'—')+'</b><span class="c">'+line2+suffix+'</span></div>';
@@ -3035,7 +3048,8 @@ window.openResaReal=function(id){
   var h='🗓️ '+when;
   if(beauty){
     if(x.service)h+='<br>💅 '+_esc(x.service)+(x.service_dur?(' · '+x.service_dur+' min'):'');
-    var _sn=_staffName(x.staff_id);if(_sn)h+='<br>👩 Avec '+_esc(_sn);
+    var _sn=[_staffName(x.staff_id),_staffName(x.staff2_id)].filter(Boolean).join(' & ');if(_sn)h+='<br>👩 Avec '+_esc(_sn);
+    var _rn=_roomName(x.room_id);if(_rn)h+='<br>🚪 '+_esc(_rn)+(x.room_seats>1?' · '+x.room_seats+' places':'');
   }else{
     var ppl=(+x.covers|| ((+x.adults||0)+(+x.children||0)) )+' couverts';
     if(x.adults!=null||x.children!=null)ppl+=' ('+(+x.adults||0)+' ad.'+((+x.children)?(' · '+(+x.children)+' enf.'):'')+')';
@@ -3490,6 +3504,8 @@ window.openResaConfig=async function(){
     document.getElementById('cf_mDeadline').value=String(_M.deadlineH!=null?_M.deadlineH:24);
     document.getElementById('cf_mMax').value=String(_M.maxChanges!=null?_M.maxChanges:1);
     document.getElementById('cf_pushRes').textContent='';if(window._pushUi)window._pushUi();}
+  window.__cfRooms=JSON.parse(JSON.stringify(window.__resaCfg.rooms||[]));
+  var _rb=document.getElementById('cf_roomsBox');if(_rb)_rb.style.display=_isBeauty()?'':'none';if(_isBeauty())renderCfRooms();
   renderCfTables();renderCfHours();
   document.getElementById('cf_res').textContent='';
   var turnField=document.getElementById('cf_turn')&&document.getElementById('cf_turn').closest('.field');
@@ -3540,6 +3556,8 @@ window.saveResaConfig=async function(){
     var _mx=parseInt(document.getElementById('cf_mMax').value,10);
     window.__resaCfg.manage={enabled:document.getElementById('cf_mEnabled').checked,deadlineH:parseFloat(document.getElementById('cf_mDeadline').value)||24,maxChanges:isNaN(_mx)?1:_mx};
   } else if(prevCfg.manage)window.__resaCfg.manage=prevCfg.manage;
+  if(_isBeauty()&&window.__cfRooms){window.__resaCfg.rooms=window.__cfRooms.filter(function(r){return r&&_cleanStr(r.name);}).map(function(r){return {id:r.id,name:_cleanStr(r.name),cap:Math.max(1,parseInt(r.cap,10)||1)};});}
+  else if(prevCfg.rooms)window.__resaCfg.rooms=prevCfg.rooms;
   if(_isBeauty())window.__resaCfg.mode='beauty';
   res.style.color='var(--muted)';res.textContent='Enregistrement…';
   try{
@@ -3859,6 +3877,7 @@ function _pcKey(el){var c=el.closest('.pc-cat');return c?c.getAttribute('data-k'
 function renderPrestaCats(){
   var box=document.getElementById('siteCarte');if(!box)return;
   __site.catIcons=__site.catIcons||{};
+  if(!window.__pcCfgLoaded&&typeof loadResaCfg==='function'&&window.currentBlog){window.__pcCfgLoaded=true;Promise.resolve(loadResaCfg()).then(function(){renderSiteCarte();}).catch(function(){});}
   var gs=_pcGroups(),h='';
   var wurl=location.origin+'/reserver.html?b='+encodeURIComponent(window.currentBlog||'')+'&v=beauty&name='+encodeURIComponent(((document.getElementById('brandTitle')||{}).textContent)||'');
   h+='<div class="pc-top"><small>Tes prestations sont classées par catégorie, comme elles apparaissent à tes clientes. Renomme une catégorie en cliquant sur son nom, change son icône en cliquant dessus.</small><a class="btn ghost sm" href="'+_esc(wurl)+'" target="_blank" rel="noopener">👁 Voir comme mes clientes</a></div>';
@@ -3889,13 +3908,51 @@ function renderPrestaCats(){
         +'<button type="button" class="pc-ib" title="Monter" onclick="pcRowMove('+i+',-1)"'+(pos===0?' disabled style="opacity:.35"':'')+'>↑</button>'
         +'<button type="button" class="pc-ib" title="Descendre" onclick="pcRowMove('+i+',1)"'+(pos===g.idx.length-1?' disabled style="opacity:.35"':'')+'>↓</button>'
         +'<button type="button" class="pc-ib" title="Supprimer" onclick="siteDelDish('+i+')">✕</button>'
-        +'</div></div>';
+        +'</div>'
+        +'<div class="pc-rule">⚙ '+_esc(_pcRuleSummary(d))+' <a onclick="pcAdvToggle(this,'+i+')">Réglages</a></div>'
+        +'<div class="pc-adv'+(window.__pcAdvOpen[String(i)]?' on':'')+'">'+_pcAdvHtml(d,i)+'</div>'
+        +'</div>';
     });
     h+='<button type="button" class="btn ghost sm" onclick="pcAdd(this)">+ Prestation'+(g.name?' dans « '+_esc(g.name)+' »':'')+'</button></div></div>';
   });
   h+='<button type="button" class="btn ghost sm" style="margin-top:4px" onclick="pcNewCat()">+ Nouvelle catégorie</button>';
   box.innerHTML=h;
 }
+/* Salles (config) */
+function _roomName(id){if(!id)return '';var r=((window.__resaCfg&&window.__resaCfg.rooms)||[]).filter(function(x){return x.id===id;})[0];return r?r.name:'';}
+function _resaWho(x){var n=[_staffName(x.staff_id),_staffName(x.staff2_id)].filter(Boolean).join(' & '),r=_roomName(x.room_id);return n&&r?n+' · '+r:(n||r);}
+function renderCfRooms(){var box=document.getElementById('cf_rooms');if(!box)return;var h='';
+  (window.__cfRooms||[]).forEach(function(r,i){h+='<div class="cf-tr"><input placeholder="Nom (Royal Suite, Wellness…)" value="'+_esc(r.name||'')+'" oninput="cfRoomEdit('+i+',\'name\',this.value)"><input type="number" min="1" placeholder="Capacité" title="Personnes en même temps" value="'+(r.cap||1)+'" oninput="cfRoomEdit('+i+',\'cap\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfRoomDel('+i+')">✕</span></div>';});
+  box.innerHTML=h||'<div style="font-size:12px;color:var(--muted);margin-bottom:6px">Aucune salle.</div>';}
+window.cfAddRoom=function(){window.__cfRooms=window.__cfRooms||[];var id='r'+Date.now().toString(36);window.__cfRooms.push({id:id,name:'',cap:1});renderCfRooms();var ins=document.querySelectorAll('#cf_rooms input');if(ins.length)ins[ins.length-2].focus();};
+window.cfRoomEdit=function(i,k,v){if(window.__cfRooms[i])window.__cfRooms[i][k]=v;};
+window.cfRoomDel=function(i){window.__cfRooms.splice(i,1);renderCfRooms();};
+/* Règles de réservation par prestation : praticiennes autorisées, salle, places, duo, sans praticienne */
+window.__pcAdvOpen=window.__pcAdvOpen||{};
+function _pcRuleSummary(d){var p=[],st=(window.__resaStaff||[]);
+  if(d.noStaff)p.push('Sans praticienne');else if(Array.isArray(d.staff)&&d.staff.length)p.push('👩 '+d.staff.map(function(id){var x=st.filter(function(s){return String(s.id)===String(id);})[0];return x?x.name:'?';}).join(', '));
+  if(parseInt(d.nstaff,10)>1)p.push('Duo (2 praticiennes)');
+  if(d.room){var rn=_roomName(d.room)||'salle supprimée';p.push('🚪 '+rn+((parseInt(d.seats,10)||1)>1?' · '+d.seats+' places':''));}
+  return p.length?p.join(' · '):'Toutes les praticiennes';}
+function _pcAdvHtml(d,i){var st=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}),rooms=(window.__resaCfg&&window.__resaCfg.rooms)||[];
+  var h='<div class="lbl">Qui peut la faire ?</div><div class="pc-r2" style="margin:0 0 8px">';
+  if(!st.length)h+='<span style="font-size:12px;color:var(--muted)">Ajoute tes praticiennes dans ⚙ Configuration des réservations.</span>';
+  st.forEach(function(s){var on=Array.isArray(d.staff)&&d.staff.map(String).indexOf(String(s.id))>=0;h+='<label class="pc-tg'+(on?' on':'')+'"><input type="checkbox"'+(on?' checked':'')+' onchange="pcStaffTog('+i+',\''+_esc(String(s.id))+'\',this.checked)">'+_esc(s.name)+'</label>';});
+  h+='</div><div style="font-size:11.5px;color:var(--muted);margin:-2px 0 10px">Aucune cochée = toutes peuvent la faire.</div>';
+  h+='<div class="pc-r2" style="margin:0 0 8px"><label class="pc-tg'+(parseInt(d.nstaff,10)>1?' on':'')+'"><input type="checkbox"'+(parseInt(d.nstaff,10)>1?' checked':'')+' onchange="pcRule('+i+',\'nstaff\',this.checked?2:0)">Duo : 2 praticiennes en même temps</label>'
+    +'<label class="pc-tg'+(d.noStaff?' on':'')+'"><input type="checkbox"'+(d.noStaff?' checked':'')+' onchange="pcRule('+i+',\'noStaff\',this.checked)">Sans praticienne (salle seule)</label></div>';
+  h+='<div class="lbl">Salle utilisée</div><div class="pc-r2" style="margin:0"><select onchange="pcRule('+i+',\'room\',this.value)"><option value="">Aucune</option>'+rooms.map(function(r){return '<option value="'+_esc(r.id)+'"'+(d.room===r.id?' selected':'')+'>'+_esc(r.name)+' (cap. '+(r.cap||1)+')</option>';}).join('')+'</select>'
+    +(d.room?'<input type="number" min="1" title="Places occupées" style="width:84px" value="'+(parseInt(d.seats,10)||1)+'" onchange="pcRule('+i+',\'seats\',this.value)"><span style="font-size:12px;color:var(--muted)">place(s)</span>':'')+'</div>'
+    +(rooms.length?'':'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">Crée tes salles dans ⚙ Configuration des réservations.</div>');
+  return h;}
+window.pcAdvToggle=function(el,i){var k=String(i);window.__pcAdvOpen[k]=!window.__pcAdvOpen[k];var box=el.closest('.pc-row').querySelector('.pc-adv');box.classList.toggle('on',!!window.__pcAdvOpen[k]);};
+window.pcStaffTog=function(i,id,on){var d=__site.carte[i];if(!d)return;var a=(Array.isArray(d.staff)?d.staff:[]).map(String).filter(function(x){return x!==id;});if(on)a.push(id);if(a.length)d.staff=a;else delete d.staff;window.__pcAdvOpen[String(i)]=true;renderSiteCarte();};
+window.pcRule=function(i,k,v){var d=__site.carte[i];if(!d)return;
+  if(k==='room'){if(v)d.room=v;else{delete d.room;delete d.seats;}}
+  else if(k==='seats'){var n=parseInt(v,10)||1;if(n>1)d.seats=n;else delete d.seats;}
+  else if(k==='nstaff'){if(v>1)d.nstaff=2;else delete d.nstaff;}
+  else if(k==='noStaff'){if(v){d.noStaff=true;delete d.staff;delete d.nstaff;}else delete d.noStaff;}
+  window.__pcAdvOpen[String(i)]=true;renderSiteCarte();};
 window.pcToggle=function(el){var k=_pcKey(el),c=el.closest('.pc-cat');var on=!c.classList.contains('open');c.classList.toggle('open',on);window.__pcOpen[k]=on;};
 window.pcIconToggle=function(el){var k=_pcKey(el);window.__pcIconOpen=(window.__pcIconOpen===k)?'':k;var p=el.closest('.pc-cat').querySelector('.pc-icons');p.classList.toggle('on',window.__pcIconOpen===k);};
 window.pcIconSet=function(el,key){var g=_pcFind(_pcKey(el));if(!g||!g.name)return;__site.catIcons=__site.catIcons||{};__site.catIcons[g.name]=key;window.__pcIconOpen='';renderSiteCarte();};

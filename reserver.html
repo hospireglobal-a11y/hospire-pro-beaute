@@ -116,6 +116,11 @@
   .pickSum .ps-h span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
   .pickSum a{color:#B5567F;font-weight:600;cursor:pointer;font-size:13px}
   .pickSum .ps-t{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px;font-weight:600}
+  .head{justify-content:space-between}
+  .lsw{display:flex;gap:2px;background:#fff;border:1px solid var(--line);border-radius:100px;padding:3px;flex-shrink:0}
+  .lsw button{border:none;background:none;font:inherit;font-size:11.5px;font-weight:700;color:var(--muted);padding:5px 9px;border-radius:100px;cursor:pointer}
+  .lsw button.on{background:var(--espresso);color:#FCF5F3}
+  .badge.duo{background:rgba(180,139,214,.16);color:#7B55A8}
   #catalog.hide,#basket.hide,#bSteps.hide,#pickSum.hide,#cEmpty.hide,#cClear.hide,.csec.hide{display:none}
 </style>
 </head>
@@ -314,9 +319,13 @@ function recomputePresta(){
 function fillStaff(list){
   var box=$('fieldStaff'),sSel=$('staff');
   if(!list||list.length<=1){box.style.display='none';sel.staffId='';return;}
-  if(sSel.options.length!==list.length+1){
+  var _ids=list.map(function(s){return String(s.id);}).join('|');
+  if(sSel.getAttribute('data-ids')!==_ids){
+    var keep=sSel.value;
     sSel.innerHTML='<option value="">Sans préférence</option>';
     list.forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.name;sSel.appendChild(o);});
+    sSel.setAttribute('data-ids',_ids);
+    if(keep&&_ids.split('|').indexOf(keep)>=0)sSel.value=keep;
   }
   box.style.display='';sel.staffId=sSel.value||'';
 }
@@ -332,7 +341,7 @@ async function loadSlotsBeauty(){
   $('wlBox').classList.add('hide');
   if(!BLOG||!sel.date||!sel.dur)return;
   try{
-    var url='/api/book?blogId='+encodeURIComponent(BLOG)+'&date='+sel.date+'&dur='+sel.dur+(sel.staffId?('&staffId='+encodeURIComponent(sel.staffId)):'');
+    var url='/api/book?blogId='+encodeURIComponent(BLOG)+'&date='+sel.date+'&dur='+sel.dur+(sel.staffId?('&staffId='+encodeURIComponent(sel.staffId)):'')+(sel.service?('&svc='+encodeURIComponent(sel.service)):'');
     var r=await fetch(url);var j=await r.json();
     if(_rq!==_slotReq)return; // réponse périmée (date changée entre-temps) → ignorer
     if(j&&j.staff)fillStaff(j.staff);
@@ -378,7 +387,7 @@ function pickSlot(s,el){sel.time=s;document.querySelectorAll('.slot').forEach(fu
 function staffName(){var s=$('staff');if(!s||!sel.staffId)return '';var o=s.options[s.selectedIndex];return o?o.textContent:'';}
 $('toStep2').onclick=function(){
   var d=new Date(sel.date+'T12:00:00');
-  var dstr=d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  var dstr=d.toLocaleDateString((typeof LOC!=='undefined'?LOC:'fr-FR'),{weekday:'long',day:'numeric',month:'long'});
   if(BEAUTY){
     var sn=staffName();
     $('recap').innerHTML='<b>'+NAME+'</b><br>'+sel.service+'<br>'+dstr+' · '+sel.time+' · '+sel.dur+' min'+(sn?('<br>Avec '+sn):'');
@@ -411,11 +420,11 @@ $('submit').onclick=async function(){
     var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     var j=await r.json();
     if(!r.ok){btn.disabled=false;btn.textContent=(BEAUTY?'Confirmer':'Réserver');return fail(j.error||"Impossible d'enregistrer. Réessaie.");}
-    var d=new Date(sel.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    var d=new Date(sel.date+'T12:00:00').toLocaleDateString((typeof LOC!=='undefined'?LOC:'fr-FR'),{weekday:'long',day:'numeric',month:'long'});
     if(BEAUTY){var sn=staffName();var t3=document.querySelector('#step3 .disp');if(t3)t3.textContent='Rendez-vous confirmé';$('okRecap').innerHTML=sel.service+'<br>'+d+' · '+sel.time+(sn?(' · '+sn):'')+'<br>'+NAME;}
     else{$('okRecap').innerHTML=d+' · '+sel.time+'<br>'+sel.party+' personne'+(sel.party>1?'s':'')+' — '+NAME;}
     $('okEmail').textContent=j.emailed?('Un email de confirmation a été envoyé à '+email+'.'+(BEAUTY&&j.manage?' Tu pourras y modifier ou annuler ton rendez-vous en un clic.':'')):(email?'':'Pense à noter ta réservation.');
-    if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage;ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
+    if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage+(LANG==='en'?'&lang=en':'');ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
     $('step2').classList.add('hide');$('step3').classList.remove('hide');window.scrollTo(0,0);
     if(BEAUTY&&window.bDone)window.bDone();
   }catch(e){btn.disabled=false;btn.textContent=(BEAUTY?'Confirmer':'Réserver');fail("Erreur réseau. Réessaie.");}
@@ -436,7 +445,7 @@ $('wlSend').onclick=async function(){
     var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'waitlist',blogId:BLOG,date:sel.date,name:nm,email:em,service:sel.service,dur:sel.dur,consent:true})});
     var j=await r.json();b.disabled=false;b.textContent="M'inscrire sur la liste d'attente";
     if(!r.ok){e.textContent=j.error||'Erreur, réessaie.';e.classList.remove('hide');return;}
-    var dl=new Date(sel.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    var dl=new Date(sel.date+'T12:00:00').toLocaleDateString((typeof LOC!=='undefined'?LOC:'fr-FR'),{weekday:'long',day:'numeric',month:'long'});
     $('wlForm').classList.add('hide');$('wlOk').innerHTML='✓ C\'est noté ! Tu recevras un email dès qu\'une place se libère le '+dl+'.';$('wlOk').classList.remove('hide');
   }catch(x){b.disabled=false;b.textContent="M'inscrire sur la liste d'attente";e.textContent='Erreur réseau, réessaie.';e.classList.remove('hide');}
 };
@@ -492,7 +501,7 @@ $('g_submit').onclick=async function(){
     })});
     var j=await r.json();
     if(!r.ok){btn.disabled=false;btn.textContent='Envoyer la demande';return gfail(j.error||"Impossible d'envoyer la demande. Réessaie.");}
-    var d=new Date(gsel.date+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+    var d=new Date(gsel.date+'T12:00:00').toLocaleDateString((typeof LOC!=='undefined'?LOC:'fr-FR'),{weekday:'long',day:'numeric',month:'long'});
     $('gokRecap').innerHTML=d+' · '+gsel.time+'<br>'+gsel.party+' personnes — '+NAME;
     $('gcard').classList.add('hide');$('gok').classList.remove('hide');window.scrollTo(0,0);
   }catch(e){btn.disabled=false;btn.textContent='Envoyer la demande';gfail("Erreur réseau. Réessaie.");}
@@ -558,7 +567,8 @@ async function initBeauty(){
     carte.forEach(function(d,i){
       var gname=d.menu||'Prestations',k=hpNorm(gname);
       if(!gmap[k]){gmap[k]={key:'g'+CAT.groups.length,name:gname,items:[],color:HP_COLORS[CAT.groups.length%HP_COLORS.length],icon:hpCatIcon(gname,CAT.icons)};CAT.groups.push(gmap[k]);}
-      var it={i:i,name:d.name,dur:parseInt(d.dur,10),price:d.price||'',desc:d.desc||'',pop:!!d.pop,nw:!!d.nouveau,g:gmap[k]};
+      var it={i:i,name:d.name,dur:parseInt(d.dur,10),price:d.price||'',desc:d.desc||'',pop:!!d.pop,nw:!!d.nouveau,g:gmap[k],
+        staff:(Array.isArray(d.staff)&&d.staff.length)?d.staff.map(String):null,duo:parseInt(d.nstaff,10)>1,excl:!!(d.room||parseInt(d.nstaff,10)>1||d.noStaff)};
       CAT.items.push(it);gmap[k].items.push(it);
     });
     var pops=CAT.items.filter(function(x){return x.pop;});
@@ -580,7 +590,7 @@ function svcHtml(it,showCat){
   var on=BASKET.indexOf(it.i)>=0,full=!on&&BASKET.length>=MAX_PRESTA,pr=hpPrice(it.price,CAT.def);
   return '<div class="svc'+(on?' on':'')+(full?' dis':'')+'" data-i="'+it.i+'" role="button" tabindex="0" aria-pressed="'+on+'">'+
     '<div class="sv-main">'+(showCat?'<div class="sv-cat">'+hpEsc(it.g.name)+'</div>':'')+
-    '<div class="sv-name">'+hpEsc(it.name)+(it.pop?'<span class="badge pop">★ Populaire</span>':'')+(it.nw?'<span class="badge new">Nouveau</span>':'')+'</div>'+
+    '<div class="sv-name">'+hpEsc(it.name)+(it.pop?'<span class="badge pop">★ Populaire</span>':'')+(it.nw?'<span class="badge new">Nouveau</span>':'')+(it.duo?'<span class="badge duo">Duo</span>':'')+'</div>'+
     '<div class="sv-meta"><span class="du">'+CLOCK+hpDur(it.dur)+'</span>'+(pr?'<span>·</span><b>'+hpEsc(pr)+'</b>':'')+'</div>'+
     (it.desc?'<div class="sv-desc">'+hpEsc(it.desc)+'</div>':'')+
     '</div><span class="sv-add" aria-hidden="true">'+(on?'✓':'+')+'</span></div>';
@@ -614,7 +624,14 @@ function itemByIdx(i){for(var k=0;k<CAT.items.length;k++)if(CAT.items[k].i===i)r
 function toggleSvc(i){
   var p=BASKET.indexOf(i);
   if(p>=0)BASKET.splice(p,1);
-  else{if(BASKET.length>=MAX_PRESTA){flashBasket(MAX_PRESTA+' prestations maximum par rendez-vous');return;}BASKET.push(i);}
+  else{
+    var it=itemByIdx(i),cur=BASKET.map(itemByIdx).filter(Boolean),msg='';
+    if(it&&(it.excl||cur.some(function(x){return x.excl;}))&&cur.length){BASKET=[];msg='Ce soin se réserve seul : ton panier a été remplacé.';}
+    else if(it&&it.staff&&cur.some(function(x){return x.staff&&!x.staff.some(function(s){return it.staff.indexOf(s)>=0;});})){flashBasket('Ces soins ne peuvent pas être réservés ensemble — réserve-les séparément.');return;}
+    else if(BASKET.length>=MAX_PRESTA){flashBasket(MAX_PRESTA+' prestations maximum par rendez-vous');return;}
+    BASKET.push(i);
+    if(msg){setTimeout(function(){flashBasket(msg);},0);}
+  }
   document.querySelectorAll('#cList .svc').forEach(function(el){var ii=parseInt(el.getAttribute('data-i'),10),on=BASKET.indexOf(ii)>=0;
     el.classList.toggle('on',on);el.classList.toggle('dis',!on&&BASKET.length>=MAX_PRESTA);el.setAttribute('aria-pressed',on);el.querySelector('.sv-add').textContent=on?'✓':'+';});
   updateBasket();
@@ -661,6 +678,65 @@ if(BEAUTY){
   $('toStep2').addEventListener('click',function(){if(!this.disabled)bSteps(3);});
   $('back2').addEventListener('click',function(){bSteps(2);});
 }
+
+/* ===== Langue du widget (FR par défaut ; ?lang=en → anglais, avec bascule FR/EN) ===== */
+var LANG=(String(QS.get('lang')||'').toLowerCase()==='en')?'en':'fr';
+var LOC=LANG==='en'?'en-GB':'fr-FR';
+var I18N={
+'Réserver':'Book','Prise de rendez-vous en ligne':'Online booking','Prendre rendez-vous':'Book an appointment','1 · Prestations':'1 · Services','2 · Créneau':'2 · Time','3 · Coordonnées':'3 · Details',
+'Rechercher une prestation':'Search for a service','Avec qui ?':'With whom?','Créneaux disponibles':'Available times','Continuer →':'Continue →','Sans préférence':'No preference',
+'Nom complet':'Full name','Prénom Nom':'First and last name','Téléphone':'Phone','Email':'Email','(confirmation envoyée ici)':'(confirmation sent here)',
+'Remarque santé / allergie (optionnel)':'Health note / allergy (optional)','Ongles fragiles, grossesse, allergie…':'Fragile nails, pregnancy, allergy…',
+'Message (optionnel)':'Message (optional)','Occasion, chaise bébé…':'Anything we should know…',
+"J'accepte que mes données soient utilisées pour gérer ma réservation, conformément à la politique de confidentialité de l'établissement.":"I agree that my data may be used to manage my booking, in line with the venue's privacy policy.",
+"Je souhaite recevoir par email les offres et actualités de l'institut (désinscription en un clic).":"I'd like to receive offers and news from the spa by email (one-click unsubscribe).",
+'← Retour':'← Back','Confirmer':'Confirm','Réservation…':'Booking…','Rendez-vous confirmé':'Appointment confirmed','Tes prestations':'Your services','Modifier':'Edit',
+'Gérer mon rendez-vous':'Manage my appointment','Populaires':'Popular','★ Populaire':'★ Popular','Nouveau':'New','Duo':'Duo','Se réserve seul':'Booked on its own',
+'Chargement des prestations…':'Loading services…','Recherche…':'Searching…','Fermé ce jour — choisis une autre date.':'Closed on this day — please pick another date.',
+'Complet ce jour — essaie une autre date.':'Fully booked on this day — try another date.','Pas de rendez-vous en ligne ce jour — choisis une autre date 🌸':'No online booking on this day — please pick another date 🌸',
+'Prise de rendez-vous bientôt disponible.':'Online booking coming soon.','Erreur de chargement. Réessaie.':'Loading error. Please try again.',
+'Indique ton nom.':'Please enter your name.',"Indique un email valide : c'est là que tu recevras ta confirmation.":'Please enter a valid email: your confirmation will be sent there.',
+"Merci d'accepter l'utilisation de tes données.":'Please accept the use of your data.','Erreur réseau. Réessaie.':'Network error. Please try again.',
+"Ce créneau vient d'être réservé. Merci de choisir un autre horaire.":'This time has just been booked. Please choose another time.',"Ce créneau n'est plus disponible.":'This time is no longer available.',
+'🔔 Me prévenir si une place se libère ce jour-là':'🔔 Notify me if a spot opens up that day','Prénom':'First name',"J'accepte d'être contactée par email au sujet de cette demande.":'I agree to be contacted by email about this request.',
+"M'inscrire sur la liste d'attente":'Join the waiting list','Inscription…':'Joining…','Indique ton prénom.':'Please enter your first name.','Indique un email valide.':'Please enter a valid email.','Merci de cocher la case.':'Please tick the box.',
+'Ce soin se réserve seul : ton panier a été remplacé.':'This treatment is booked on its own: your selection has been replaced.',
+'Ces soins ne peuvent pas être réservés ensemble — réserve-les séparément.':'These treatments cannot be booked together — please book them separately.',
+'HOSPIRE — réservation sécurisée':'HOSPIRE — secure booking','Pense à noter ta réservation.':'Remember to note your booking.'
+};
+var I18N_RX=[
+ [/^(\d+) prestations? · dès (.+)$/,function(m,n,p){return n+' service'+(n>1?'s':'')+' · from '+p;}],
+ [/^(\d+) prestations?$/,function(m,n){return n+' service'+(n>1?'s':'');}],
+ [/^(\d+) prestations? sélectionnées?$/,function(m,n){return n+' service'+(n>1?'s':'')+' selected';}],
+ [/^(\d+) prestations maximum par rendez-vous$/,function(m,n){return 'Maximum '+n+' services per appointment';}],
+ [/^Durée : (\d+) min\.$/,function(m,n){return 'Duration: '+n+' min.';}],
+ [/^Total : (.+)$/,function(m,x){return 'Total: '+x;}],
+ [/^Avec (.+)$/,function(m,x){return 'With '+x;}],
+ [/^Aucune prestation ne correspond à « (.+) »\.$/,function(m,q){return 'No service matches “'+q+'”.';}],
+ [/^Un email de confirmation a été envoyé à (\S+)\.( Tu pourras y modifier ou annuler ton rendez-vous en un clic\.)?$/,function(m,e,x){return 'A confirmation email has been sent to '+e+'.'+(x?' You can change or cancel your appointment from it in one click.':'');}],
+ [/^✓ C'est noté ! Tu recevras un email dès qu'une place se libère le (.+)\.$/,function(m,d){return "✓ Noted! You'll get an email as soon as a spot opens up on "+d+'.';}],
+ [/^dès (.+)$/,function(m,p){return 'from '+p;}]
+];
+function trS(s){if(LANG!=='en'||!s)return s;var t=s.trim();if(!t)return s;var o=I18N[t];if(o==null){for(var i=0;i<I18N_RX.length;i++){if(I18N_RX[i][0].test(t)){o=t.replace(I18N_RX[i][0],I18N_RX[i][1]);break;}}}
+  if(o==null)return s;var a=s.match(/^\s*/)[0],z=s.match(/\s*$/)[0];return a+o+z;}
+function trNode(root){if(LANG!=='en'||!root)return;
+  if(root.nodeType===3){var v=trS(root.nodeValue);if(v!==root.nodeValue)root.nodeValue=v;return;}
+  if(root.nodeType!==1)return;
+  var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,list=[];while((n=w.nextNode()))list.push(n);
+  list.forEach(function(x){var v=trS(x.nodeValue);if(v!==x.nodeValue)x.nodeValue=v;});
+  [root].concat([].slice.call(root.querySelectorAll('[placeholder],[aria-label]'))).forEach(function(el){if(!el.getAttribute)return;['placeholder','aria-label'].forEach(function(a){var v=el.getAttribute(a);if(v){var t=trS(v);if(t!==v)el.setAttribute(a,t);}});});}
+(function(){
+  if(QS.get('lang')){
+    var sw=document.createElement('div');sw.className='lsw';
+    sw.innerHTML='<button type="button" data-l="fr"'+(LANG==='fr'?' class="on"':'')+'>FR</button><button type="button" data-l="en"'+(LANG==='en'?' class="on"':'')+'>EN</button>';
+    sw.onclick=function(e){var b=e.target.closest('button');if(!b||b.getAttribute('data-l')===LANG)return;var u=new URL(location.href);u.searchParams.set('lang',b.getAttribute('data-l'));location.href=u.toString();};
+    var hd=document.querySelector('.head');if(hd)hd.appendChild(sw);
+  }
+  if(LANG!=='en')return;
+  document.documentElement.lang='en';document.title=trS(document.title.replace('Rendez-vous · ','Appointment · '));
+  trNode(document.body);
+  new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(function(n){trNode(n);});});}).observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
 </script>
 </body>
 </html>
