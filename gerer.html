@@ -106,7 +106,7 @@ var BLOG=QS.get('b')||'', TOK=QS.get('t')||'', ACT=QS.get('a')||'';
 var $=function(id){return document.getElementById(id);};
 var D=null, sel={date:'',time:''}, reason='';
 function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
-function when(iso){return new Date(iso).toLocaleString('fr-FR',{timeZone:(D&&D.tz)||'Europe/Paris',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).replace(':','h');}
+function when(iso){var en=(typeof LANG!=='undefined'&&LANG==='en');var s=new Date(iso).toLocaleString(en?'en-GB':'fr-FR',{timeZone:(D&&D.tz)||'Europe/Paris',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});return en?s:s.replace(':','h');}
 function show(id,on){$(id).classList.toggle('hide',!on);}
 function panel(id){['actions','cancelCard','moveCard','doneCard'].forEach(function(p){show(p,p===id);});window.scrollTo(0,0);}
 function done(ico,title,txt,book){$('dIco').textContent=ico;$('dTitle').textContent=title;$('dTxt').innerHTML=txt;show('dBook',!!book);if(book&&D)$('dBook').href=D.bookUrl;panel('doneCard');}
@@ -144,7 +144,7 @@ async function load(){
     var r=await fetch('/api/book?action=manage&blogId='+encodeURIComponent(BLOG)+'&t='+encodeURIComponent(TOK));
     var j=await r.json();
     if(!r.ok||!j.ok){$('recapCard').innerHTML='<div class="msg">'+esc(j.error||'Lien invalide ou expiré.')+'</div>';return;}
-    D=j;renderRecap();
+    D=j;if(j.theme)applyTheme(j.theme);renderRecap();
     if(ACT==='confirm'&&D.state.canConfirm)doConfirm();
     else if(ACT==='cancel'&&D.state.canCancel)openCancel();
     else if(ACT==='move'&&D.state.canMove)openMove();
@@ -211,7 +211,7 @@ async function loadSlots(){
     if(cur===sel.date)slots=slots.filter(function(s){return s!==curT;});
     $('slots').innerHTML='';
     if(!slots.length){var m=j.reason==='closed'?'Fermé ce jour — choisissez une autre date.':j.reason==='paused'?'Pas de rendez-vous en ligne ce jour — choisissez une autre date 🌸':'Complet ce jour — essayez une autre date.';$('slotMsg').textContent=m;show('slotMsg',true);return;}
-    slots.forEach(function(s){var el=document.createElement('div');el.className='slot';el.textContent=s.replace(':','h');el.onclick=function(){sel.time=s;[].forEach.call(document.querySelectorAll('.slot'),function(z){z.classList.remove('on');});el.classList.add('on');$('bDoMove').disabled=false;};$('slots').appendChild(el);});
+    slots.forEach(function(s){var el=document.createElement('div');el.className='slot';el.textContent=(LANG==='en')?s:s.replace(':','h');el.onclick=function(){sel.time=s;[].forEach.call(document.querySelectorAll('.slot'),function(z){z.classList.remove('on');});el.classList.add('on');$('bDoMove').disabled=false;};$('slots').appendChild(el);});
   }catch(e){if(rq===_rq){$('slots').innerHTML='';$('slotMsg').textContent='Erreur de chargement. Réessayez.';show('slotMsg',true);}}
 }
 $('bDoMove').onclick=async function(){
@@ -226,6 +226,50 @@ $('bDoMove').onclick=async function(){
     done('✓','Rendez-vous déplacé','Nouveau créneau : <b>'+esc(when(r.j.date_time))+'</b>'+(r.j.staff?' avec '+esc(r.j.staff):'')+'.<br>Un email de confirmation vous a été envoyé.');
   }else{b.disabled=false;$('mErr').textContent=r.j.error||'Erreur, réessayez.';show('mErr',true);loadSlots();}
 };
+/* ===== Langue (FR par défaut ; &lang=en → anglais) + thème de l'institut ===== */
+var LANG=(String(QS.get('lang')||'').toLowerCase()==='en')?'en':'fr';
+var I18N={
+'Mon rendez-vous':'My appointment','Gérer mon rendez-vous':'Manage my appointment','✓ Je confirme ma venue':"✓ I confirm I'm coming","Modifier la date ou l'heure":'Change date or time',
+'Annuler le rendez-vous':'Cancel the appointment',"📞 Appeler l'institut":'📞 Call us','Une raison ? (optionnel)':'A reason? (optional)','Empêchement':'Something came up','Malade':'Unwell',
+'Je reprendrai RDV plus tard':"I'll rebook later",'Autre':'Other',"Un petit mot pour l'institut…":'A short note for us…',"Confirmer l'annulation":'Confirm cancellation','← Garder mon rendez-vous':'← Keep my appointment',
+'Avec qui ?':'With whom?','Nouvelle date':'New date','Nouvel horaire':'New time','Confirmer le nouveau créneau':'Confirm the new time','← Retour':'← Back','Reprendre rendez-vous':'Book again',
+'Réservation en ligne · .HOSPIRE PRO':'Online booking · .HOSPIRE PRO','Sans préférence':'No preference','Rendez-vous annulé':'Appointment cancelled','Rendez-vous passé':'Past appointment',
+'✓ Venue confirmée':'✓ Attendance confirmed','Confirmation…':'Confirming…','Annulation…':'Cancelling…','Enregistrement…':'Saving…','Recherche…':'Searching…',"Merci, c'est noté !":'Thank you, noted!',
+'Rendez-vous déplacé':'Appointment moved','Ce rendez-vous a déjà été annulé.':'This appointment has already been cancelled.',"Merci de votre visite ! Envie d'un nouveau moment ?":'Thank you for your visit! Fancy another moment?',
+'Fermé ce jour — choisissez une autre date.':'Closed on this day — please pick another date.','Complet ce jour — essayez une autre date.':'Fully booked on this day — try another date.',
+'Pas de rendez-vous en ligne ce jour — choisissez une autre date 🌸':'No online booking on this day — please pick another date 🌸','Lien incomplet. Utilisez le bouton reçu par email.':'Incomplete link. Please use the button in your email.',
+'Lien invalide ou expiré.':'Invalid or expired link.','Connexion impossible. Réessayez dans un instant.':'Connection failed. Please try again in a moment.','Erreur, réessayez.':'Error, please try again.','Erreur de chargement. Réessayez.':'Loading error. Please try again.',
+"C'est fait, merci de nous avoir prévenus. L'institut est informé et vous recevez une confirmation par email.":"Done — thank you for letting us know. We've been notified and you'll receive a confirmation email.",
+'Nouveau créneau : ':'New time: ','Un email de confirmation vous a été envoyé.':'A confirmation email has been sent to you.',
+"Ce créneau n'est plus disponible. Choisis-en un autre.":'This time is no longer available. Please choose another.',"Ce créneau vient d'être pris. Choisis-en un autre.":'This time has just been taken. Please choose another.',
+"Ce rendez-vous a déjà été modifié. Pour un autre changement, merci d'appeler l'institut.":'This appointment has already been changed. For another change, please call us.',
+"La modification en ligne n'est plus possible pour ce rendez-vous. Merci d'appeler l'institut.":'Online changes are no longer possible for this appointment. Please call us.',
+'Ce rendez-vous est annulé.':'This appointment is cancelled.','Ce rendez-vous est passé.':'This appointment is in the past.','Confirmation impossible pour le moment.':'Confirmation is not possible right now.',
+"Annulation impossible pour le moment. Réessaie ou appelle l'institut.":'Cancellation is not possible right now. Please try again or call us.'
+};
+var I18N_RX=[
+ [/^Au nom de (.+)$/,function(m,x){return 'Booked for '+x;}],
+ [/^Initialement : (.+)$/,function(m,x){return 'Originally: '+x;}],
+ [/^👩 Avec (.+)$/,function(m,x){return '👩 With '+x;}],
+ [/^ avec (.+)\.$/,function(m,x){return ' with '+x+'.';}],
+ [/^Votre venue est confirmée\. À très vite chez (.+) 🌸$/,function(m,x){return 'Your attendance is confirmed. See you soon at '+x+' 🌸';}],
+ [/^Modification ou annulation en ligne jusqu'à (\d+(?:\.\d+)?) h avant le rendez-vous\.( Ce rendez-vous a déjà été modifié : pour un autre changement, appelez l'institut\.)?$/,function(m,n,x){return 'You can change or cancel online up to '+n+' h before your appointment.'+(x?' This appointment has already been changed: for another change, please call us.':'');}],
+ [/^La modification et l'annulation en ligne sont possibles jusqu'à (\d+(?:\.\d+)?) h avant le rendez-vous\.( Pour tout changement, appelez l'institut :)?$/,function(m,n,x){return 'Online changes and cancellations are possible up to '+n+' h before your appointment.'+(x?' For any change, please call us:':'');}],
+ [/^L'annulation en ligne n'est plus possible pour ce rendez-vous \(moins de (\d+(?:\.\d+)?) h avant\)\. Merci d'appeler l'institut\.$/,function(m,n){return 'Online cancellation is no longer possible for this appointment (less than '+n+' h before). Please call us.';}]
+];
+function trS(s){if(LANG!=='en'||!s)return s;var t=s.trim();if(!t)return s;var o=I18N[t]!=null?I18N[t]:(I18N[s]!=null?I18N[s]:null);if(o==null){for(var i=0;i<I18N_RX.length;i++){if(I18N_RX[i][0].test(s)){return s.replace(I18N_RX[i][0],I18N_RX[i][1]);}if(I18N_RX[i][0].test(t)){o=t.replace(I18N_RX[i][0],I18N_RX[i][1]);break;}}}
+  if(o==null)return s;var a=s.match(/^\s*/)[0],z=s.match(/\s*$/)[0];return a+o+z;}
+function trNode(root){if(LANG!=='en'||!root)return;
+  if(root.nodeType===3){var v=trS(root.nodeValue);if(v!==root.nodeValue)root.nodeValue=v;return;}
+  if(root.nodeType!==1)return;
+  var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,list=[];while((n=w.nextNode()))list.push(n);
+  list.forEach(function(x){var v=trS(x.nodeValue);if(v!==x.nodeValue)x.nodeValue=v;});
+  [root].concat([].slice.call(root.querySelectorAll('[placeholder]'))).forEach(function(el){if(!el.getAttribute)return;var v=el.getAttribute('placeholder');if(v){var t=trS(v);if(t!==v)el.setAttribute('placeholder',t);}});}
+function hexA(h,a){h=String(h).replace('#','');if(h.length===3)h=h.split('').map(function(c){return c+c;}).join('');var n=parseInt(h.slice(0,6),16);return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+a+')';}
+function applyTheme(t){try{if(!t||!t.accent)return;var st=document.documentElement.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--rose',dark:'--plum'};
+  Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});var a=t.accent,dk=t.dark||t.ink,a2=t.accent2||a,bi=t.btnInk||'#fff';
+  var el=document.createElement('style');el.textContent='.btn.main{background:linear-gradient(135deg,'+a2+','+a+');color:'+bi+'}.slot.on,.rs.on{background:'+dk+';border-color:'+dk+'}.done .ico{background:'+hexA(a,.15)+';color:'+a+'}input:focus,select:focus,textarea:focus{border-color:'+a+';box-shadow:0 0 0 3px '+hexA(a,.18)+'}';document.head.appendChild(el);}catch(e){}}
+if(LANG==='en'){document.documentElement.lang='en';trNode(document.body);new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='characterData')trNode(m.target);else m.addedNodes.forEach(function(n){trNode(n);});});}).observe(document.body,{childList:true,subtree:true,characterData:true});}
 load();
 </script>
 </body>

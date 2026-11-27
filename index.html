@@ -3341,7 +3341,7 @@ async function findFreeTable(tables,startISO,endISO,excludeId){
 }
 async function findFreeStaff(cands,startISO,endISO,excludeId){
   for(var i=0;i<cands.length;i++){var s=cands[i];
-    try{var q=sb.from('reservations').select('id').eq('staff_id',s.id).neq('status','cancelled').lt('date_time',endISO).gt('end_time',startISO);
+    try{var q=sb.from('reservations').select('id').or('staff_id.eq.'+s.id+',staff2_id.eq.'+s.id).neq('status','cancelled').lt('date_time',endISO).gt('end_time',startISO);
       if(excludeId)q=q.neq('id',excludeId);
       var r=await q.limit(1);
       if(!r.error&&(!r.data||!r.data.length))return s.id;
@@ -3385,6 +3385,23 @@ function _nrReadPresta(){
   return {dur:total,service:names.join(' + '),count:names.length};
 }
 function _nrRecomputePresta(){var r=_nrReadPresta();var t=document.getElementById('nr_prestaTotal');if(t)t.textContent=(r.count>1)?(r.count+' prestations · '+r.dur+' min au total'):'';}
+/* Règles de la carte (praticiennes autorisées, salle, duo, sans praticienne) — mêmes règles que le widget */
+function _carteRulesFor(service){
+  var carte=(window.__site&&__site.carte)||[],out={active:false,staff:null,room:null,seats:1,nstaff:1,noStaff:false};
+  if(!service||!carte.some(function(d){return d&&(d.room||parseInt(d.nstaff,10)>1||d.noStaff||(Array.isArray(d.staff)&&d.staff.length));}))return out;
+  var items=String(service).split(' + ').map(function(n){var k=_normKey(n);return carte.filter(function(d){return d&&_normKey(d.name)===k;})[0];}).filter(Boolean);
+  if(!items.length)return out;
+  out.active=true;out.noStaff=items.every(function(d){return !!d.noStaff;});
+  var rooms=(window.__resaCfg&&window.__resaCfg.rooms)||[];
+  items.forEach(function(d){if(Array.isArray(d.staff)&&d.staff.length){var ids=d.staff.map(String);out.staff=out.staff?out.staff.filter(function(x){return ids.indexOf(x)>=0;}):ids;}
+    if(d.room&&rooms.some(function(r){return r.id===d.room;})){out.room=d.room;out.seats=Math.max(out.seats,parseInt(d.seats,10)||1);}
+    if(parseInt(d.nstaff,10)>1)out.nstaff=2;});
+  return out;
+}
+async function _roomUsed(roomId,startISO,endISO,excludeId){
+  try{var q=sb.from('reservations').select('id,room_seats').eq('blog_id',window.currentBlog).eq('room_id',roomId).neq('status','cancelled').lt('date_time',endISO).gt('end_time',startISO);
+    if(excludeId)q=q.neq('id',excludeId);var r=await q;if(r.error)return 0;return (r.data||[]).reduce(function(a,x){return a+(parseInt(x.room_seats,10)||1);},0);}catch(e){return 0;}
+}
 async function resaCreateBeauty(){
   var g=function(id){var e=document.getElementById(id);return e?(e.value||'').trim():'';};
   var res=document.getElementById('nr_res');
@@ -3405,15 +3422,27 @@ async function resaCreateBeauty(){
   var cands=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});
   if(staffId)cands=cands.filter(function(s){return String(s.id)===String(staffId);});
   if(!cands.length){res.style.color='var(--rouge)';res.textContent='Ajoute au moins un·e praticien·ne dans la configuration.';return;}
-  var freeId=null;
+  if((!window.__site||!(__site.carte||[]).length)&&window.loadSite){try{await window.loadSite();}catch(e){}}
+  var _ru=_carteRulesFor(service);
+  if(_ru.active&&_ru.staff&&!staffId){var _el=cands.filter(function(s){return _ru.staff.indexOf(String(s.id))>=0;});if(_el.length)cands=_el;}
+  if(_ru.active&&_ru.room){var _rr=((window.__resaCfg&&window.__resaCfg.rooms)||[]).filter(function(r){return r.id===_ru.room;})[0];var _cap=_rr?Math.max(1,parseInt(_rr.cap,10)||1):1;
+    var _used=await _roomUsed(_ru.room,startISO,endISO,editId);
+    if(_used+_ru.seats>_cap){res.style.color='var(--rouge)';res.textContent='« '+(_rr?_rr.name:'Salle')+' » est complète à cette heure ('+_used+'/'+_cap+').';return;}}
+  var freeId=null,free2=null;
   if(prev&&prev.staff_id&&(!staffId||String(staffId)===String(prev.staff_id))){
     try{var oc=await sb.from('reservations').select('id').eq('staff_id',prev.staff_id).neq('status','cancelled').neq('id',editId).lt('date_time',endISO).gt('end_time',startISO).limit(1);
       if(!oc.error&&(!oc.data||!oc.data.length))freeId=prev.staff_id;
     }catch(e){}
   }
-  if(!freeId)freeId=await findFreeStaff(cands,startISO,endISO,editId);
-  if(!freeId){res.style.color='var(--rouge)';res.textContent='Complet à cette heure pour cette prestation.';return;}
+  if(_ru.active&&_ru.noStaff){freeId=null;}
+  else{
+    if(!freeId)freeId=await findFreeStaff(cands,startISO,endISO,editId);
+    if(!freeId){res.style.color='var(--rouge)';res.textContent='Complet à cette heure pour cette prestation.';return;}
+    if(_ru.active&&_ru.nstaff>1){free2=await findFreeStaff(cands.filter(function(s){return String(s.id)!==String(freeId);}),startISO,endISO,editId);
+      if(!free2){res.style.color='var(--rouge)';res.textContent='Il faut 2 praticiennes libres à cette heure pour ce soin (duo).';return;}}
+  }
   var payload={blog_id:window.currentBlog,name:name,phone:phone,email:email,contact:(phone||email),adults:1,children:0,covers:1,date_time:startISO,end_time:endISO,source:src,notes:notes,status:(prev?prev.status:'confirmed'),consent:true,staff_id:freeId,service:service,service_dur:dur};
+  if(_ru.active){payload.staff2_id=free2||null;payload.room_id=_ru.room||null;payload.room_seats=_ru.room?_ru.seats:null;}
   try{
     var r;
     if(editId){delete payload.consent;r=await sb.from('reservations').update(payload).eq('id',editId);}

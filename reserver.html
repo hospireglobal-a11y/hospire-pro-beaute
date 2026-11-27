@@ -411,7 +411,7 @@ $('submit').onclick=async function(){
     var payload=BEAUTY?{
       blogId:BLOG,date:sel.date,time:sel.time,dur:sel.dur,service:sel.service,staffId:sel.staffId,
       name:name,phone:phone,email:email,notes:[allergens,notes].filter(Boolean).join(' · '),consent:true,marketing:mkt,
-      brandName:NAME,replyTo:REPLYTO
+      brandName:NAME,replyTo:REPLYTO,lang:(typeof LANG!=='undefined'?LANG:'fr')
     }:{
       blogId:BLOG,date:sel.date,time:sel.time,party:sel.party,children:children,
       name:name,phone:phone,email:email,allergens:allergens,notes:notes,consent:true,marketing:mkt,
@@ -424,7 +424,7 @@ $('submit').onclick=async function(){
     if(BEAUTY){var sn=staffName();var t3=document.querySelector('#step3 .disp');if(t3)t3.textContent='Rendez-vous confirmé';$('okRecap').innerHTML=sel.service+'<br>'+d+' · '+sel.time+(sn?(' · '+sn):'')+'<br>'+NAME;}
     else{$('okRecap').innerHTML=d+' · '+sel.time+'<br>'+sel.party+' personne'+(sel.party>1?'s':'')+' — '+NAME;}
     $('okEmail').textContent=j.emailed?('Un email de confirmation a été envoyé à '+email+'.'+(BEAUTY&&j.manage?' Tu pourras y modifier ou annuler ton rendez-vous en un clic.':'')):(email?'':'Pense à noter ta réservation.');
-    if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage+(LANG==='en'?'&lang=en':'');ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
+    if(BEAUTY&&j.manage){var ml=document.createElement('a');ml.href=j.manage+((LANG==='en'&&j.manage.indexOf('lang=')<0)?'&lang=en':'');ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent='Gérer mon rendez-vous';$('okEmail').parentNode.appendChild(ml);}
     $('step2').classList.add('hide');$('step3').classList.remove('hide');window.scrollTo(0,0);
     if(BEAUTY&&window.bDone)window.bDone();
   }catch(e){btn.disabled=false;btn.textContent=(BEAUTY?'Confirmer':'Réserver');fail("Erreur réseau. Réessaie.");}
@@ -442,7 +442,7 @@ $('wlSend').onclick=async function(){
   if(!$('wl_consent').checked){e.textContent='Merci de cocher la case.';e.classList.remove('hide');return;}
   var b=this;b.disabled=true;b.textContent='Inscription…';
   try{
-    var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'waitlist',blogId:BLOG,date:sel.date,name:nm,email:em,service:sel.service,dur:sel.dur,consent:true})});
+    var r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'waitlist',blogId:BLOG,date:sel.date,name:nm,email:em,service:sel.service,dur:sel.dur,consent:true,lang:(typeof LANG!=='undefined'?LANG:'fr')})});
     var j=await r.json();b.disabled=false;b.textContent="M'inscrire sur la liste d'attente";
     if(!r.ok){e.textContent=j.error||'Erreur, réessaie.';e.classList.remove('hide');return;}
     var dl=new Date(sel.date+'T12:00:00').toLocaleDateString((typeof LOC!=='undefined'?LOC:'fr-FR'),{weekday:'long',day:'numeric',month:'long'});
@@ -563,6 +563,7 @@ async function initBeauty(){
     var carte=((j&&j.carte)||[]).filter(function(d){return d&&d.name&&parseInt(d.dur,10)>0&&!d.off;});
     if(!carte.length){$('cList').innerHTML='';$('cEmpty').textContent="Prise de rendez-vous bientôt disponible.";$('cEmpty').classList.remove('hide');return;}
     CAT.icons=(j&&j.catIcons)||{};CAT.def=hpDefCur(carte);
+    if(j&&j.theme&&j.theme.accent)applyTheme(j.theme);
     var gmap={};CAT.groups=[];CAT.items=[];
     carte.forEach(function(d,i){
       var gname=d.menu||'Prestations',k=hpNorm(gname);
@@ -572,7 +573,7 @@ async function initBeauty(){
       CAT.items.push(it);gmap[k].items.push(it);
     });
     var pops=CAT.items.filter(function(x){return x.pop;});
-    if(pops.length)CAT.groups.unshift({key:'gpop',name:'Populaires',items:pops,color:'#E88FA8',icon:'star',virtual:true});
+    if(pops.length)CAT.groups.unshift({key:'gpop',name:'Populaires',items:pops,color:HP_COLORS[0],icon:'star',virtual:true});
     var want=hpNorm(QS.get('cat')||''),first=CAT.groups[0];
     if(want){CAT.groups.some(function(g){if(!g.virtual&&hpNorm(g.name).indexOf(want)>=0){first=g;return true;}return false;});}
     CAT.open=first.key;
@@ -580,6 +581,21 @@ async function initBeauty(){
     if(want&&first)setTimeout(function(){var el=document.getElementById('sec_'+first.key);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});},150);
   }catch(e){$('cList').innerHTML='';$('cEmpty').textContent="Erreur de chargement. Réessaie.";$('cEmpty').classList.remove('hide');}
 }
+/* Thème par institut (site_content.data.theme) : couleurs de la marque */
+function applyTheme(t){try{
+  var st=document.body.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--gold',dark:'--espresso',card:'--card'};
+  Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});
+  var a=t.accent,dk=t.dark||t.ink||'#1A1510',a2=t.accent2||a,bi=t.btnInk||'#fff';
+  HP_COLORS=[a,dk];
+  var css='body.beauty .btn.gold{background:linear-gradient(135deg,'+a2+','+a+');color:'+bi+'}'
+    +'body.beauty .slot.on,body.beauty .tab.on,.bsteps .st.on,.lsw button.on{background:'+dk+';border-color:'+dk+';color:#fff}'
+    +'.basket{background:'+dk+'}.ccat.on{border-color:'+dk+';box-shadow:0 0 0 1px '+dk+'}'
+    +'.svc.on{background:'+hexA(a,.10)+';border-color:'+hexA(a,.45)+'}.sv-add{border-color:'+a+';color:'+dk+'}.svc.on .sv-add{background:'+a+';color:'+bi+'}'
+    +'.badge.pop{background:'+hexA(a,.16)+';color:'+dk+'}.pickSum a{color:'+dk+'}'+(t.soft?'.badge.new{background:'+hexA(t.soft,.35)+';color:'+dk+'}':'')
+    +'body.beauty input:focus,body.beauty select:focus,body.beauty textarea:focus{border-color:'+a+';box-shadow:0 0 0 3px '+hexA(a,.18)+'}'
+    +'body.beauty .ok .ico{background:'+hexA(a,.15)+';color:'+a+'}';
+  var el=document.createElement('style');el.id='hpTheme';el.textContent=css;document.head.appendChild(el);
+}catch(e){}}
 function minPrice(g){var m=null;g.items.forEach(function(x){var n=hpPriceNum(x.price);if(n!=null&&(m==null||n<m))m=n;});return m;}
 function renderCats(){
   $('cCats').innerHTML=CAT.groups.map(function(g){
@@ -702,7 +718,7 @@ var I18N={
 "M'inscrire sur la liste d'attente":'Join the waiting list','Inscription…':'Joining…','Indique ton prénom.':'Please enter your first name.','Indique un email valide.':'Please enter a valid email.','Merci de cocher la case.':'Please tick the box.',
 'Ce soin se réserve seul : ton panier a été remplacé.':'This treatment is booked on its own: your selection has been replaced.',
 'Ces soins ne peuvent pas être réservés ensemble — réserve-les séparément.':'These treatments cannot be booked together — please book them separately.',
-'HOSPIRE — réservation sécurisée':'HOSPIRE — secure booking','Pense à noter ta réservation.':'Remember to note your booking.'
+'HOSPIRE — réservation sécurisée':'HOSPIRE — secure booking','Nouvelle réservation':'New booking','Nouveau rendez-vous':'New appointment','Pense à noter ta réservation.':'Remember to note your booking.'
 };
 var I18N_RX=[
  [/^(\d+) prestations? · dès (.+)$/,function(m,n,p){return n+' service'+(n>1?'s':'')+' · from '+p;}],
