@@ -32,6 +32,11 @@ module.exports = async function handler(req, res) {
       if (d.pop) o.pop = true;
       if (d.nouveau) o.nouveau = true;
       if (d.off) o.off = true;
+      // Règles de réservation (beauté, optionnelles) : praticiennes autorisées, salle, places, 2 praticiennes, sans praticienne
+      if (Array.isArray(d.staff) && d.staff.length) o.staff = d.staff.map(function (x) { return clean(x); }).filter(Boolean);
+      if (d.room) { o.room = clean(d.room); o.seats = Math.max(1, parseInt(d.seats, 10) || 1); }
+      if (parseInt(d.nstaff, 10) > 1) o.nstaff = 2;
+      if (d.noStaff) o.noStaff = true;
       return o;
     });
     const hours = (Array.isArray(data.hours) ? data.hours : []).map(function (d) {

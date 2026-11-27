@@ -119,8 +119,16 @@ module.exports = async function handler(req, res) {
   function reqDur(v) { var n = parseInt(v, 10); return (n && n > 0) ? n : turn; }
   async function dayResaStaff(dateStr) {
     const start = zonedToUtc(dateStr, "00:00", tz), end = new Date(start.getTime() + 36 * 3600 * 1000);
-    const r = await sb("reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&staff_id=not.is.null&date_time=gte." + start.toISOString() + "&date_time=lt." + end.toISOString() + "&select=id,staff_id,date_time,end_time", {}, URL, KEY);
-    return (r.data || []).map(function (x) { return { id: x.id, staff_id: x.staff_id, s: new Date(x.date_time).getTime(), e: new Date(x.end_time).getTime() }; });
+    const qb = "reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&staff_id=not.is.null&date_time=gte." + start.toISOString() + "&date_time=lt." + end.toISOString();
+    let r = await sb(qb + "&select=id,staff_id,staff2_id,date_time,end_time", {}, URL, KEY);
+    if (!r.ok) r = await sb(qb + "&select=id,staff_id,date_time,end_time", {}, URL, KEY); // colonne staff2_id absente
+    const out = [];
+    (Array.isArray(r.data) ? r.data : []).forEach(function (x) {
+      const s0 = new Date(x.date_time).getTime(), e0 = new Date(x.end_time).getTime();
+      out.push({ id: x.id, staff_id: x.staff_id, s: s0, e: e0 });
+      if (x.staff2_id) out.push({ id: x.id, staff_id: x.staff2_id, s: s0, e: e0 });
+    });
+    return out;
   }
   function freeStaff(cands, existing, sMs, eMs) {
     for (let i = 0; i < cands.length; i++) {
@@ -146,14 +154,68 @@ module.exports = async function handler(req, res) {
   }
   function inPause(pauses, sMs, eMs) { return pauses.some(function (p) { return p.s < eMs && p.e > sMs; }); }
 
+  // ===== Règles avancées (optionnelles, par prestation) : salles, praticiennes autorisées, 2 praticiennes, sans praticienne =====
+  // Sans champ room/nstaff/noStaff/staff dans la carte → NO_RULES → comportement strictement identique à avant.
+  const ROOMS = Array.isArray(cfg.rooms) ? cfg.rooms.filter(function (r) { return r && r.id; }) : [];
+  const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false };
+  let _carte = null;
+  async function carteData() {
+    if (_carte) return _carte;
+    const r = await sb("site_content?blog_id=eq." + encodeURIComponent(blogId) + "&select=data", {}, URL, KEY);
+    const d = (r.ok && Array.isArray(r.data) && r.data[0] && r.data[0].data) || {};
+    _carte = Array.isArray(d.carte) ? d.carte : [];
+    return _carte;
+  }
+  function nkey(v) { return String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); }
+  async function rulesFor(serviceStr) {
+    if (!beauty || !serviceStr) return NO_RULES;
+    const carte = await carteData();
+    if (!carte.some(function (d) { return d && (d.room || parseInt(d.nstaff, 10) > 1 || d.noStaff || (Array.isArray(d.staff) && d.staff.length)); })) return NO_RULES;
+    const items = String(serviceStr).split(" + ").map(function (n) { const k = nkey(n); return carte.filter(function (d) { return d && nkey(d.name) === k; })[0]; }).filter(Boolean);
+    if (!items.length) return NO_RULES;
+    const out = { active: true, staff: null, room: null, seats: 1, nstaff: 1, noStaff: items.every(function (d) { return !!d.noStaff; }) };
+    items.forEach(function (d) {
+      if (Array.isArray(d.staff) && d.staff.length) { const ids = d.staff.map(String); out.staff = out.staff ? out.staff.filter(function (x) { return ids.indexOf(x) >= 0; }) : ids; }
+      if (d.room && ROOMS.some(function (r) { return r.id === d.room; })) { out.room = d.room; out.seats = Math.max(out.seats, parseInt(d.seats, 10) || 1); }
+      if (parseInt(d.nstaff, 10) > 1) out.nstaff = 2;
+    });
+    return out;
+  }
+  function roomOf(id) { return ROOMS.filter(function (x) { return x.id === id; })[0] || null; }
+  function roomCap(id) { const r = roomOf(id); return r ? Math.max(1, parseInt(r.cap, 10) || 1) : 1; }
+  async function dayRoom(dateStr, roomId) {
+    const start = zonedToUtc(dateStr, "00:00", tz), end = new Date(start.getTime() + 36 * 3600 * 1000);
+    const r = await sb("reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&room_id=eq." + encodeURIComponent(roomId) + "&date_time=lt." + end.toISOString() + "&end_time=gt." + new Date(start.getTime() - 12 * 3600 * 1000).toISOString() + "&select=id,room_seats,date_time,end_time", {}, URL, KEY);
+    return (r.ok && Array.isArray(r.data) ? r.data : []).map(function (x) { return { id: x.id, seats: parseInt(x.room_seats, 10) || 1, s: new Date(x.date_time).getTime(), e: new Date(x.end_time).getTime() }; });
+  }
+  function roomFree(list, cap, seats, sMs, eMs) { let used = 0; list.forEach(function (x) { if (x.s < eMs && x.e > sMs) used += x.seats; }); return used + seats <= cap; }
+  function pickStaff(cands, existing, sMs, eMs, n) { const free = cands.filter(function (c) { return !!freeStaff([c], existing, sMs, eMs); }); return free.length >= n ? free : null; }
+  function eligible(cands, rules) { return (rules && rules.active && rules.staff) ? cands.filter(function (x) { return rules.staff.indexOf(String(x.id)) >= 0; }) : cands; }
+  function combosFor(free, rules) {
+    if (rules.noStaff) return [[]];
+    if (rules.nstaff > 1) { const out = []; for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) out.push([free[i], free[j]]); return out; }
+    return free.map(function (f) { return [f]; });
+  }
+  function whoOf(cb, rules) {
+    const names = cb.map(function (x) { return x.name; }).filter(Boolean).join(" & ");
+    const rn = (rules.room && roomOf(rules.room)) ? roomOf(rules.room).name : "";
+    return names && rn ? names + " · " + rn : (names || rn);
+  }
+  function extraCols(cb, rules) { return rules.active ? { staff2_id: cb[1] ? cb[1].id : null, room_id: rules.room || null, room_seats: rules.room ? rules.seats : null } : {}; }
+
   // Créneaux libres d'un jour (beauté). excludeId : ignorer ce RDV (déplacement par la cliente elle-même).
-  async function slotsFor(date, dur, cands, excludeId) {
+  async function slotsFor(date, dur, cands, excludeId, rules) {
+    rules = rules || NO_RULES;
+    if (rules.active) cands = eligible(cands, rules);
     const wkey = DAY_KEYS[new Date(date + "T12:00:00Z").getUTCDay()];
     const wins = windows[wkey] || [];
     if (!wins.length) return { slots: [], reason: "closed" };
     let existing = await dayResaStaff(date);
     if (excludeId) existing = existing.filter(function (r) { return String(r.id) !== String(excludeId); });
     const pauses = activePauses();
+    let roomList = [];
+    if (rules.active && rules.room) { roomList = await dayRoom(date, rules.room); if (excludeId) roomList = roomList.filter(function (x) { return String(x.id) !== String(excludeId); }); }
+    const cap = rules.room ? roomCap(rules.room) : 1;
     const now = Date.now();
     const slots = [];
     let pausedHit = false;
@@ -164,7 +226,11 @@ module.exports = async function handler(req, res) {
         const sUtc = zonedToUtc(date, hm(t), tz).getTime();
         if (sUtc < now + 60 * 60 * 1000) continue;
         const eUtc = sUtc + dur * 60000;
-        if (!freeStaff(cands, existing, sUtc, eUtc)) continue;
+        if (!rules.active) { if (!freeStaff(cands, existing, sUtc, eUtc)) continue; }
+        else {
+          if (!rules.noStaff && !pickStaff(cands, existing, sUtc, eUtc, rules.nstaff)) continue;
+          if (rules.room && !roomFree(roomList, cap, rules.seats, sUtc, eUtc)) continue;
+        }
         if (inPause(pauses, sUtc, eUtc)) { pausedHit = true; continue; } // créneau bloqué (absence)
         slots.push(hm(t));
       }
@@ -233,7 +299,7 @@ module.exports = async function handler(req, res) {
     if (!x) return json(res, 404, { error: "Lien invalide ou expiré." });
     return json(res, 200, {
       ok: true, brand: brandCfg, phone: cfg.phone || "", tz: tz,
-      resa: { name: x.name || "", service: x.service || "", dur: parseInt(x.service_dur, 10) || turn, date_time: x.date_time, staffId: x.staff_id || "", staff: staffNameOf(x.staff_id), status: x.status, prev_date_time: x.prev_date_time || null },
+      resa: { name: x.name || "", service: x.service || "", dur: parseInt(x.service_dur, 10) || turn, date_time: x.date_time, staffId: x.staff_id || "", staff: ([staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : "")), status: x.status, prev_date_time: x.prev_date_time || null },
       state: manageState(x), staff: staff, bookUrl: bookUrl(blogId, brandCfg)
     });
   }
@@ -274,16 +340,20 @@ module.exports = async function handler(req, res) {
     let cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff.slice();
     if (!wantStaff && x.staff_id) cands.sort(function (a, c) { return (String(c.id) === String(x.staff_id)) - (String(a.id) === String(x.staff_id)); });
     if (!cands.length) return json(res, 409, { error: "Praticienne indisponible." });
-    const av = await slotsFor(date, dur, cands, x.id);
+    const rules = await rulesFor(x.service);
+    const av = await slotsFor(date, dur, cands, x.id, rules);
     if (av.slots.indexOf(time) < 0) return json(res, 409, { error: "Ce créneau n'est plus disponible. Choisis-en un autre." });
     const sUtc = zonedToUtc(date, time, tz), eUtc = new Date(sUtc.getTime() + dur * 60000);
-    const free = cands.filter(function (c) { return !!freeStaff([c], av.existing || [], sUtc.getTime(), eUtc.getTime()); });
+    const free = rules.active ? (rules.noStaff ? [] : (pickStaff(eligible(cands, rules), av.existing || [], sUtc.getTime(), eUtc.getTime(), rules.nstaff) || []))
+      : cands.filter(function (c) { return !!freeStaff([c], av.existing || [], sUtc.getTime(), eUtc.getTime()); });
+    const combos = rules.active ? combosFor(free, rules) : free.map(function (f) { return [f]; });
     const nowIso = new Date().toISOString();
     let saved = null;
-    for (let i = 0; i < free.length; i++) {
-      const r = await patchResa(x.id, { date_time: sUtc.toISOString(), end_time: eUtc.toISOString(), staff_id: free[i].id, reminded: false },
+    for (let i = 0; i < combos.length && i < 12; i++) {
+      const cb = combos[i];
+      const r = await patchResa(x.id, Object.assign({ date_time: sUtc.toISOString(), end_time: eUtc.toISOString(), staff_id: cb[0] ? cb[0].id : null, reminded: false }, extraCols(cb, rules)),
         { prev_date_time: x.date_time, client_action: "moved", client_action_at: nowIso, change_count: (parseInt(x.change_count, 10) || 0) + 1, client_confirmed_at: null });
-      if (r.ok && Array.isArray(r.data) && r.data.length) { saved = free[i]; break; }
+      if (r.ok && Array.isArray(r.data) && r.data.length) { saved = rules.active ? { name: whoOf(cb, rules) } : cb[0]; break; }
       const m = JSON.stringify(r.data || "");
       if (m.indexOf("no_overlap") >= 0 || r.status === 409) continue;
       break;
@@ -341,10 +411,14 @@ module.exports = async function handler(req, res) {
     const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
     if (!cands.length) return json(res, 200, { slots: [], reason: "staff_unknown" });
     const exId = q.t ? verifyTok(q.t, blogId) : null;
-    const av = await slotsFor(date, dur, cands, exId);
-    if (av.reason) return json(res, 200, { slots: [], reason: av.reason, staff: staff });
+    let svcStr = String(q.svc || "").slice(0, 300);
+    if (!svcStr && exId) { const xr = await sb("reservations?id=eq." + encodeURIComponent(exId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=service", {}, URL, KEY); svcStr = (xr.ok && Array.isArray(xr.data) && xr.data[0] && xr.data[0].service) || ""; }
+    const rules = await rulesFor(svcStr);
+    const staffOut = rules.active ? ((rules.noStaff || rules.nstaff > 1) ? [] : eligible(staff, rules)) : staff;
+    const av = await slotsFor(date, dur, cands, exId, rules);
+    if (av.reason) return json(res, 200, { slots: [], reason: av.reason, staff: staffOut });
     const slots = av.slots;
-    return json(res, 200, { slots: slots, dur: dur, staff: staff });
+    return json(res, 200, { slots: slots, dur: dur, staff: staffOut });
   }
 
   // ----- BEAUTÉ POST : réserver (atomique par praticien) -----
@@ -368,11 +442,38 @@ module.exports = async function handler(req, res) {
     const wantStaff = String(b.staffId || "").trim();
     const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
     if (!cands.length) return json(res, 409, { error: "Praticien indisponible." });
+    const rules = await rulesFor(service);
+    let saved = null;
+    if (rules.active) {
+      // Prestation avec salle / 2 praticiennes / sans praticienne / praticiennes autorisées
+      const tm = ("0" + time).slice(-5), sMs = sUtc.getTime(), eMs = eUtc.getTime();
+      const av = await slotsFor(date, dur, cands, null, rules);
+      if (av.slots.indexOf(tm) < 0) return json(res, 409, { error: "Ce créneau n'est plus disponible." });
+      const free = rules.noStaff ? [] : (pickStaff(eligible(cands, rules), av.existing || [], sMs, eMs, rules.nstaff) || []);
+      const combos = combosFor(free, rules);
+      for (let i = 0; i < combos.length && i < 12; i++) {
+        const cb = combos[i];
+        const payload = Object.assign({
+          blog_id: blogId, name: name, phone: phone, email: email, contact: (phone || email),
+          covers: 1, adults: 1, children: 0, date_time: sUtc.toISOString(), end_time: eUtc.toISOString(),
+          staff_id: cb[0] ? cb[0].id : null, table_id: null, service: service, service_dur: dur,
+          source: "site", notes: notes, status: "confirmed", consent: true, marketing_consent: !!b.marketing
+        }, extraCols(cb, rules));
+        const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
+        if (!ins.ok) { const m = JSON.stringify(ins.data || ""); if (m.indexOf("no_overlap") >= 0 || ins.status === 409) continue; break; }
+        const nid = (ins.data && ins.data[0] && ins.data[0].id) || null;
+        // Anti-course : 2e praticienne et capacité de la salle revérifiées après insertion
+        let clash = false;
+        if (nid && cb[1]) { const ex2 = (await dayResaStaff(date)).filter(function (r) { return String(r.id) !== String(nid); }); clash = !freeStaff([cb[1]], ex2, sMs, eMs); }
+        if (nid && !clash && rules.room) { const rl = (await dayRoom(date, rules.room)).filter(function (r) { return String(r.id) !== String(nid); }); clash = !roomFree(rl, roomCap(rules.room), rules.seats, sMs, eMs); }
+        if (clash) { await sb("reservations?id=eq." + encodeURIComponent(nid), { method: "DELETE" }, URL, KEY); if (rules.room && !cb[1]) break; continue; }
+        saved = { id: nid, staff: whoOf(cb, rules) }; break;
+      }
+    } else {
     const existing = await dayResaStaff(date);
     const ft = freeStaff(cands, existing, sUtc.getTime(), eUtc.getTime());
     if (!ft) return json(res, 409, { error: "Ce créneau n'est plus disponible." });
     const ordered = [ft].concat(cands.filter(function (s) { return s.id !== ft.id; }));
-    let saved = null;
     for (let i = 0; i < ordered.length; i++) {
       const st = ordered[i];
       const payload = {
@@ -386,6 +487,7 @@ module.exports = async function handler(req, res) {
       const msg = JSON.stringify(ins.data || "");
       if (msg.indexOf("no_overlap") >= 0 || ins.status === 409) continue; // praticien pris par une course → suivant
       break;
+    }
     }
     if (!saved) return json(res, 409, { error: "Ce créneau vient d'être réservé. Merci de choisir un autre horaire." });
     const cal = saved.id ? calPack(saved.id, blogId, brandName, service, sUtc, eUtc, 0) : {};
