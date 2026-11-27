@@ -21,8 +21,8 @@ function verifyTok(t, blogId) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   return id;
 }
-function manageUrl(id, blogId) { return BASE_URL + "/gerer.html?b=" + encodeURIComponent(blogId) + "&t=" + encodeURIComponent(signTok(id, blogId)); }
-function bookUrl(blogId, brand, date) { return BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(brand || "") + (date ? "&date=" + date : ""); }
+function manageUrl(id, blogId, lang) { return BASE_URL + "/gerer.html?b=" + encodeURIComponent(blogId) + "&t=" + encodeURIComponent(signTok(id, blogId)) + (lang === "en" ? "&lang=en" : ""); }
+function bookUrl(blogId, brand, date, lang) { return BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(brand || "") + (date ? "&date=" + date : "") + (lang === "en" ? "&lang=en" : ""); }
 function _icsDate(d) { return new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
 function _icsEsc(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
 function _icsFold(l) { const out = []; while (l.length > 60) { out.push(l.slice(0, 60)); l = " " + l.slice(60); } out.push(l); return out.join("\r\n"); }
@@ -33,9 +33,9 @@ function icsB64(o) {
   return Buffer.from(L.map(_icsFold).join("\r\n") + "\r\n", "utf8").toString("base64");
 }
 function gcalUrl(o) { return "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(o.title) + "&dates=" + _icsDate(o.s) + "/" + _icsDate(o.e) + "&details=" + encodeURIComponent("Modifier ou annuler : " + o.url) + "&location=" + encodeURIComponent(o.brand); }
-function calPack(id, blogId, brand, service, sUtc, eUtc, seq) {
-  const url = manageUrl(id, blogId);
-  const o = { id: id, s: sUtc, e: eUtc, title: (service || "Rendez-vous") + " — " + brand, brand: brand, url: url, seq: seq || 0 };
+function calPack(id, blogId, brand, service, sUtc, eUtc, seq, lang) {
+  const url = manageUrl(id, blogId, lang);
+  const o = { id: id, s: sUtc, e: eUtc, title: (service || (lang === "en" ? "Appointment" : "Rendez-vous")) + " — " + brand, brand: brand, url: url, seq: seq || 0 };
   return { manageUrl: url, ics: icsB64(o), gcal: gcalUrl(o) };
 }
 
@@ -158,12 +158,13 @@ module.exports = async function handler(req, res) {
   // Sans champ room/nstaff/noStaff/staff dans la carte → NO_RULES → comportement strictement identique à avant.
   const ROOMS = Array.isArray(cfg.rooms) ? cfg.rooms.filter(function (r) { return r && r.id; }) : [];
   const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false };
-  let _carte = null;
+  let _carte = null, _theme = {};
   async function carteData() {
     if (_carte) return _carte;
     const r = await sb("site_content?blog_id=eq." + encodeURIComponent(blogId) + "&select=data", {}, URL, KEY);
     const d = (r.ok && Array.isArray(r.data) && r.data[0] && r.data[0].data) || {};
     _carte = Array.isArray(d.carte) ? d.carte : [];
+    _theme = (d.theme && typeof d.theme === "object") ? d.theme : {};
     return _carte;
   }
   function nkey(v) { return String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); }
@@ -243,6 +244,8 @@ module.exports = async function handler(req, res) {
   // BEAUTÉ : gestion du RDV par la cliente (lien signé reçu par email)
   // ================================================================
   const brandCfg = String(cfg.name || "").trim() || "L'institut";
+  const LANGDEF = cfg.lang === "en" ? "en" : "fr", OWNLANG = cfg.ownerLang === "en" ? "en" : "fr";
+  function langOf(x) { return (x && (x.lang === "en" || x.lang === "fr")) ? x.lang : LANGDEF; }
   function policy() {
     const m = cfg.manage || {};
     const dh = parseFloat(m.deadlineH), mc = parseInt(m.maxChanges, 10);
@@ -282,12 +285,14 @@ module.exports = async function handler(req, res) {
   // Une place se libère → prévenir la liste d'attente de ce jour (premier arrivé, premier servi)
   async function notifyWaitlist(dateStr) {
     try {
-      const r = await sb("resa_waitlist?blog_id=eq." + encodeURIComponent(blogId) + "&date=eq." + dateStr + "&notified_at=is.null&select=id,name,email&order=created_at.asc&limit=10", {}, URL, KEY);
+      let r = await sb("resa_waitlist?blog_id=eq." + encodeURIComponent(blogId) + "&date=eq." + dateStr + "&notified_at=is.null&select=id,name,email,lang&order=created_at.asc&limit=10", {}, URL, KEY);
+      if (!r.ok) r = await sb("resa_waitlist?blog_id=eq." + encodeURIComponent(blogId) + "&date=eq." + dateStr + "&notified_at=is.null&select=id,name,email&order=created_at.asc&limit=10", {}, URL, KEY);
       const rows = (r.ok && Array.isArray(r.data)) ? r.data : [];
       const label = new Date(dateStr + "T12:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
       for (let i = 0; i < rows.length; i++) {
         const w = rows[i];
-        const ok = await sendWaitlistOpen({ brandName: brandCfg, name: w.name, email: w.email, label: label, url: bookUrl(blogId, brandCfg, dateStr), replyTo: cfg.email, phone: cfg.phone || "" });
+        const wl = langOf(w);
+        const ok = await sendWaitlistOpen({ brandName: brandCfg, name: w.name, email: w.email, label: wl === "en" ? new Date(dateStr + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" }) : label, url: bookUrl(blogId, brandCfg, dateStr, wl), replyTo: cfg.email, phone: cfg.phone || "", lang: wl });
         if (ok) await sb("resa_waitlist?id=eq." + encodeURIComponent(w.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ notified_at: new Date().toISOString() }) }, URL, KEY);
       }
     } catch (e) {}
@@ -300,7 +305,7 @@ module.exports = async function handler(req, res) {
     return json(res, 200, {
       ok: true, brand: brandCfg, phone: cfg.phone || "", tz: tz,
       resa: { name: x.name || "", service: x.service || "", dur: parseInt(x.service_dur, 10) || turn, date_time: x.date_time, staffId: x.staff_id || "", staff: ([staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : "")), status: x.status, prev_date_time: x.prev_date_time || null },
-      state: manageState(x), staff: staff, bookUrl: bookUrl(blogId, brandCfg)
+      state: manageState(x), staff: staff, bookUrl: bookUrl(blogId, brandCfg, "", langOf(x)), lang: langOf(x), theme: await (async function () { await carteData(); const t = {}; Object.keys(_theme || {}).forEach(function (k) { const v = String(_theme[k] || ""); if (/^#[0-9a-f]{3,8}$/i.test(v)) t[k] = v; }); return t; })()
     });
   }
 
@@ -317,8 +322,8 @@ module.exports = async function handler(req, res) {
     if (!r.ok) return json(res, 500, { error: "Annulation impossible pour le moment. Réessaie ou appelle l'institut." });
     const sn = staffNameOf(x.staff_id), when = fmtWhen(x.date_time);
     await Promise.all([
-      x.email ? sendClientCancelled({ brandName: brandCfg, name: x.name, email: x.email, sUtc: x.date_time, service: x.service, tz: tz, url: bookUrl(blogId, brandCfg), replyTo: cfg.email, phone: cfg.phone || "" }) : null,
-      sendOwnerChange({ kind: "cancel", brandName: brandCfg, name: x.name, service: x.service, staff: sn, oldUtc: x.date_time, reason: reason, contact: x.phone || x.email, tz: tz, ownerEmail: cfg.email }),
+      x.email ? sendClientCancelled({ brandName: brandCfg, name: x.name, email: x.email, sUtc: x.date_time, service: x.service, tz: tz, url: bookUrl(blogId, brandCfg, "", langOf(x)), replyTo: cfg.email, phone: cfg.phone || "", lang: langOf(x) }) : null,
+      sendOwnerChange({ lang: OWNLANG, kind: "cancel", brandName: brandCfg, name: x.name, service: x.service, staff: sn, oldUtc: x.date_time, reason: reason, contact: x.phone || x.email, tz: tz, ownerEmail: cfg.email }),
       PUSH.sendPush(URL, KEY, blogId, { title: "❌ RDV annulé — " + (x.name || "Cliente"), body: when + (x.service ? " · " + x.service : "") + (reason ? " · « " + reason + " »" : ""), url: "/", tag: "resa-" + x.id })
     ]);
     await notifyWaitlist(localDate(x.date_time));
@@ -360,11 +365,11 @@ module.exports = async function handler(req, res) {
     }
     if (!saved) return json(res, 409, { error: "Ce créneau vient d'être pris. Choisis-en un autre." });
     const seq = (parseInt(x.change_count, 10) || 0) + 1;
-    const cal = calPack(x.id, blogId, brandCfg, x.service, sUtc, eUtc, seq);
+    const cal = calPack(x.id, blogId, brandCfg, x.service, sUtc, eUtc, seq, langOf(x));
     const st2 = manageState(Object.assign({}, x, { date_time: sUtc.toISOString(), change_count: seq }));
     await Promise.all([
-      x.email ? sendConfirm({ brandName: brandCfg, name: x.name, email: x.email, sUtc: sUtc, party: 1, service: x.service, staff: saved.name, tz: tz, phone: cfg.phone || "", replyTo: cfg.email, beauty: true, moved: true, oldUtc: x.date_time, manageUrl: cal.manageUrl, ics: cal.ics, gcal: cal.gcal, deadlineH: st2.deadlineH, canMove: st2.canMove }) : null,
-      sendOwnerChange({ kind: "move", brandName: brandCfg, name: x.name, service: x.service, staff: saved.name, oldUtc: x.date_time, newUtc: sUtc, contact: x.phone || x.email, tz: tz, ownerEmail: cfg.email }),
+      x.email ? sendConfirm({ lang: langOf(x), brandName: brandCfg, name: x.name, email: x.email, sUtc: sUtc, party: 1, service: x.service, staff: saved.name, tz: tz, phone: cfg.phone || "", replyTo: cfg.email, beauty: true, moved: true, oldUtc: x.date_time, manageUrl: cal.manageUrl, ics: cal.ics, gcal: cal.gcal, deadlineH: st2.deadlineH, canMove: st2.canMove }) : null,
+      sendOwnerChange({ lang: OWNLANG, kind: "move", brandName: brandCfg, name: x.name, service: x.service, staff: saved.name, oldUtc: x.date_time, newUtc: sUtc, contact: x.phone || x.email, tz: tz, ownerEmail: cfg.email }),
       PUSH.sendPush(URL, KEY, blogId, { title: "↻ RDV déplacé — " + (x.name || "Cliente"), body: fmtWhen(x.date_time) + " → " + fmtWhen(sUtc) + (x.service ? " · " + x.service : ""), url: "/", tag: "resa-" + x.id })
     ]);
     const oldDay = localDate(x.date_time);
@@ -396,7 +401,7 @@ module.exports = async function handler(req, res) {
     if (!b.consent) return json(res, 400, { error: "Consentement requis" });
     const dup = await sb("resa_waitlist?blog_id=eq." + encodeURIComponent(blogId) + "&date=eq." + date + "&email=eq." + encodeURIComponent(email) + "&notified_at=is.null&select=id", {}, URL, KEY);
     if (dup.ok && Array.isArray(dup.data) && dup.data.length) return json(res, 200, { ok: true, already: true });
-    const ins = await sb("resa_waitlist", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ blog_id: blogId, date: date, name: name, email: email, phone: String(b.phone || "").slice(0, 40), service: String(b.service || "").slice(0, 200), dur: parseInt(b.dur, 10) || null }) }, URL, KEY);
+    const ins = await sb("resa_waitlist", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(Object.assign({ blog_id: blogId, date: date, name: name, email: email, phone: String(b.phone || "").slice(0, 40), service: String(b.service || "").slice(0, 200), dur: parseInt(b.dur, 10) || null }, (b.lang === "en" || (cfg.lang && b.lang === "fr")) ? { lang: b.lang } : {})) }, URL, KEY);
     if (!ins.ok) return json(res, 500, { error: "Liste d'attente indisponible pour le moment." });
     return json(res, 200, { ok: true });
   }
@@ -443,6 +448,9 @@ module.exports = async function handler(req, res) {
     const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
     if (!cands.length) return json(res, 409, { error: "Praticien indisponible." });
     const rules = await rulesFor(service);
+    const reqLang = (b.lang === "en" || b.lang === "fr") ? b.lang : "";
+    const resLang = reqLang || LANGDEF;
+    const langCol = (reqLang === "en" || cfg.lang) ? { lang: resLang } : {}; // jamais envoyé pour un institut FR sans réglage (Sonia)
     let saved = null;
     if (rules.active) {
       // Prestation avec salle / 2 praticiennes / sans praticienne / praticiennes autorisées
@@ -458,7 +466,7 @@ module.exports = async function handler(req, res) {
           covers: 1, adults: 1, children: 0, date_time: sUtc.toISOString(), end_time: eUtc.toISOString(),
           staff_id: cb[0] ? cb[0].id : null, table_id: null, service: service, service_dur: dur,
           source: "site", notes: notes, status: "confirmed", consent: true, marketing_consent: !!b.marketing
-        }, extraCols(cb, rules));
+        }, extraCols(cb, rules), langCol);
         const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
         if (!ins.ok) { const m = JSON.stringify(ins.data || ""); if (m.indexOf("no_overlap") >= 0 || ins.status === 409) continue; break; }
         const nid = (ins.data && ins.data[0] && ins.data[0].id) || null;
@@ -482,6 +490,7 @@ module.exports = async function handler(req, res) {
         staff_id: st.id, table_id: null, service: service, service_dur: dur,
         source: "site", notes: notes, status: "confirmed", consent: true, marketing_consent: !!b.marketing
       };
+      Object.assign(payload, langCol);
       const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
       if (ins.ok) { saved = { id: (ins.data && ins.data[0] && ins.data[0].id) || null, staff: st.name }; break; }
       const msg = JSON.stringify(ins.data || "");
@@ -490,11 +499,11 @@ module.exports = async function handler(req, res) {
     }
     }
     if (!saved) return json(res, 409, { error: "Ce créneau vient d'être réservé. Merci de choisir un autre horaire." });
-    const cal = saved.id ? calPack(saved.id, blogId, brandName, service, sUtc, eUtc, 0) : {};
+    const cal = saved.id ? calPack(saved.id, blogId, brandName, service, sUtc, eUtc, 0, resLang) : {};
     const pol0 = policy();
-    const emailed = await sendConfirm({ brandName: brandName, name: name, email: email, sUtc: sUtc, party: 1, service: service, staff: saved.staff, tz: tz, phone: cfg.phone || "", replyTo: cfg.email || b.replyTo, beauty: true,
+    const emailed = await sendConfirm({ lang: resLang, brandName: brandName, name: name, email: email, sUtc: sUtc, party: 1, service: service, staff: saved.staff, tz: tz, phone: cfg.phone || "", replyTo: cfg.email || b.replyTo, beauty: true,
       manageUrl: pol0.enabled ? cal.manageUrl : "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol0.deadlineH, canMove: pol0.maxChanges > 0 });
-    await sendOwnerNotif({ brandName: brandName, name: name, sUtc: sUtc, party: 1, service: service, staff: saved.staff, notes: notes, contact: (phone || email), tz: tz, ownerEmail: cfg.email, beauty: true });
+    await sendOwnerNotif({ lang: OWNLANG, brandName: brandName, name: name, sUtc: sUtc, party: 1, service: service, staff: saved.staff, notes: notes, contact: (phone || email), tz: tz, ownerEmail: cfg.email, beauty: true });
     return json(res, 200, { ok: true, id: saved.id, staff: saved.staff, emailed: emailed, manage: (pol0.enabled && cal.manageUrl) || "" });
   }
 
@@ -552,17 +561,19 @@ module.exports = async function handler(req, res) {
   if (req.method === "POST" && b.action === "notify") {
     const email = String(b.email || "").trim();
     if (!email) return json(res, 400, { error: "email requis" });
-    let cal = {}, pol1 = null;
+    let cal = {}, pol1 = null, nLang = beauty && b.beauty ? LANGDEF : "fr";
     if (beauty && b.beauty && b.id) {
-      const xr = await sb("reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,email,date_time,end_time,service", {}, URL, KEY);
+      let xr = await sb("reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,email,date_time,end_time,service,lang", {}, URL, KEY);
+      if (!xr.ok) xr = await sb("reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,email,date_time,end_time,service", {}, URL, KEY);
       const xx = xr.ok && Array.isArray(xr.data) && xr.data[0];
       if (xx && String(xx.email || "").trim().toLowerCase() === email.toLowerCase()) {
         pol1 = policy();
-        if (pol1.enabled) cal = calPack(xx.id, blogId, String(b.brandName || brandCfg).slice(0, 80), xx.service, new Date(xx.date_time), new Date(xx.end_time), 0);
+        nLang = langOf(xx);
+        if (pol1.enabled) cal = calPack(xx.id, blogId, String(b.brandName || brandCfg).slice(0, 80), xx.service, new Date(xx.date_time), new Date(xx.end_time), 0, nLang);
       }
     }
     const emailed = await sendConfirm({
-      manageUrl: cal.manageUrl || "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol1 ? pol1.deadlineH : 24, canMove: pol1 ? pol1.maxChanges > 0 : true,
+      lang: nLang, manageUrl: cal.manageUrl || "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol1 ? pol1.deadlineH : 24, canMove: pol1 ? pol1.maxChanges > 0 : true,
       brandName: String(b.brandName || (b.beauty ? "L'institut" : "Le restaurant")).slice(0, 80), name: String(b.name || "").slice(0, 120),
       email: email, sUtc: new Date(b.dt || Date.now()), party: parseInt(b.party, 10) || 1,
       allergens: String(b.allergens || "").slice(0, 300), tz: tz, phone: cfg.phone || "", replyTo: cfg.email || b.replyTo,
@@ -697,6 +708,7 @@ module.exports = async function handler(req, res) {
 function esc(s) { return String(s == null ? "" : s).replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; }); }
 
 async function sendOwnerNotif(o) {
+  if (o.lang === "en" && o.beauty) return sendOwnerNotifEn(o);
   const RK = (process.env.RESEND_API_KEY || "").trim();
   const FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
   const to = String(o.ownerEmail || "").trim();
@@ -809,6 +821,7 @@ async function sendRefusal(o) {
 }
 
 async function sendConfirm(o) {
+  if (o.lang === "en" && o.beauty) return sendConfirmEn(o);
   const RK = (process.env.RESEND_API_KEY || "").trim();
   const FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
   if (!RK || !o.email) return false;
@@ -877,6 +890,7 @@ function manageBlock(o) {
 }
 
 async function sendOwnerChange(o) {
+  if (o.lang === "en") return sendOwnerChangeEn(o);
   const to = String(o.ownerEmail || "").trim(); if (!to) return false;
   const mv = o.kind === "move";
   const html = _bHead(o.brandName, mv ? "RENDEZ-VOUS DÉPLACÉ PAR LA CLIENTE" : "RENDEZ-VOUS ANNULÉ PAR LA CLIENTE", mv ? "#B5904E" : "#C9564F") +
@@ -895,6 +909,7 @@ async function sendOwnerChange(o) {
 }
 
 async function sendClientCancelled(o) {
+  if (o.lang === "en") return sendClientCancelledEn(o);
   const html = _bHead(o.brandName, "ANNULATION CONFIRMÉE") +
     '<p>Bonjour ' + esc(o.name || "") + ',</p>' +
     '<p>Votre rendez-vous' + (o.service ? ' <b>' + esc(o.service) + '</b>' : '') + ' du <b>' + esc(_when(o.sUtc, o.tz)) + '</b> est bien annulé. Merci de nous avoir prévenus 🌸</p>' +
@@ -904,6 +919,7 @@ async function sendClientCancelled(o) {
 }
 
 async function sendWaitlistOpen(o) {
+  if (o.lang === "en") return sendWaitlistOpenEn(o);
   const html = _bHead(o.brandName, "UNE PLACE S'EST LIBÉRÉE ✨") +
     '<p>Bonjour ' + esc(o.name || "") + ',</p>' +
     '<p>Bonne nouvelle : un créneau vient de se libérer le <b>' + esc(o.label) + '</b>. Vous nous aviez demandé d\'être prévenue.</p>' +
@@ -911,4 +927,80 @@ async function sendWaitlistOpen(o) {
     '<div style="text-align:center;margin:16px 0 6px">' + _btn(o.url, "Voir les créneaux") + '</div>' +
     '<p style="font-size:13px;color:' + _R.muted + '">À très vite,<br>' + esc(o.brandName) + '</p>' + _bFoot;
   return _send(o.email, o.brandName, "Une place s'est libérée chez " + o.brandName + " ✨", html, o.replyTo);
+}
+
+// ===================== Emails en ANGLAIS (beauté) — choisis par la langue du RDV / de l'institut =====================
+function _whenEn(d, tz) { return new Date(d).toLocaleString("en-GB", { timeZone: tz || "Europe/Paris", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }); }
+function manageBlockEn(o) {
+  if (!o.manageUrl) return "";
+  const dl = (o.deadlineH != null) ? o.deadlineH : 24;
+  return '<div style="text-align:center;margin:18px 0 4px">' +
+    (o.confirmUrl ? _btn(o.confirmUrl, "✓ I confirm I'm coming") : '') +
+    (o.canMove === false ? '' : _btn(o.manageUrl + "&a=move", "Change", !!o.confirmUrl)) +
+    _btn(o.manageUrl + "&a=cancel", "Cancel", true) + '</div>' +
+    (o.gcal ? '<p style="text-align:center;font-size:13px;margin:6px 0 0"><a href="' + esc(o.gcal) + '" style="color:' + _R.roseD + ';text-decoration:none">📅 Add to my calendar</a></p>' : '') +
+    '<p style="text-align:center;font-size:12px;color:' + _R.muted + ';line-height:1.6;margin:12px 0 0">You can change or cancel online up to ' + dl + ' h before your appointment.' + (o.phone ? ' After that, please call us on' + _telLine(o.phone) + '.' : '') + '</p>';
+}
+async function sendConfirmEn(o) {
+  const dt = _whenEn(o.sUtc, o.tz);
+  const html = _bHead(o.brandName, o.moved ? "APPOINTMENT CHANGED" : "APPOINTMENT CONFIRMED") +
+    '<p>Hello ' + esc(o.name || "") + ',</p>' +
+    '<p>' + (o.moved ? 'Your appointment has been moved. Here are the new details:' : 'Your appointment is confirmed. Here are the details:') + '</p>' +
+    '<table style="font-size:14px;line-height:2;margin:8px 0">' +
+    (o.service ? '<tr><td>💆</td><td style="padding-left:8px">' + esc(o.service) + '</td></tr>' : '') +
+    '<tr><td>📅</td><td style="padding-left:8px">' + (o.moved && o.oldUtc ? '<s style="color:#B295A0">' + esc(_whenEn(o.oldUtc, o.tz)) + '</s><br>→ <b>' + esc(dt) + '</b>' : esc(dt)) + '</td></tr>' +
+    (o.staff ? '<tr><td>👩</td><td style="padding-left:8px">With ' + esc(o.staff) + '</td></tr>' : '') +
+    '</table>' +
+    (o.manageUrl ? manageBlockEn(o) : (o.phone ? '<p style="font-size:13px;color:' + _R.muted + '">Any question or change? Call us on' + _telLine(o.phone) + '.</p>' : '')) +
+    '<p style="font-size:13px;color:' + _R.muted + '">See you soon,<br>' + esc(o.brandName) + '</p>' + _bFoot;
+  const att = o.ics ? [{ filename: "appointment.ics", content: o.ics }] : null;
+  return _send(o.email, o.brandName, (o.moved ? "Appointment changed at " : "Your appointment at ") + o.brandName + " ✓", html, o.replyTo, att);
+}
+async function sendClientCancelledEn(o) {
+  const html = _bHead(o.brandName, "CANCELLATION CONFIRMED") +
+    '<p>Hello ' + esc(o.name || "") + ',</p>' +
+    '<p>Your appointment' + (o.service ? ' <b>' + esc(o.service) + '</b>' : '') + ' on <b>' + esc(_whenEn(o.sUtc, o.tz)) + '</b> has been cancelled. Thank you for letting us know 🌸</p>' +
+    '<div style="text-align:center;margin:16px 0 6px">' + _btn(o.url, "Book again") + '</div>' +
+    '<p style="font-size:13px;color:' + _R.muted + '">See you soon,<br>' + esc(o.brandName) + '</p>' + _bFoot;
+  return _send(o.email, o.brandName, "Cancellation confirmed — " + o.brandName, html, o.replyTo);
+}
+async function sendWaitlistOpenEn(o) {
+  const html = _bHead(o.brandName, "A SPOT HAS OPENED UP ✨") +
+    '<p>Hello ' + esc(o.name || "") + ',</p>' +
+    '<p>Good news: a time slot has just opened up on <b>' + esc(o.label) + '</b>. You asked us to let you know.</p>' +
+    '<p style="font-size:14px;color:' + _R.muted + '">First come, first served — book quickly if the time suits you.</p>' +
+    '<div style="text-align:center;margin:16px 0 6px">' + _btn(o.url, "See available times") + '</div>' +
+    '<p style="font-size:13px;color:' + _R.muted + '">See you soon,<br>' + esc(o.brandName) + '</p>' + _bFoot;
+  return _send(o.email, o.brandName, "A spot has opened up at " + o.brandName + " ✨", html, o.replyTo);
+}
+async function sendOwnerChangeEn(o) {
+  const to = String(o.ownerEmail || "").trim(); if (!to) return false;
+  const mv = o.kind === "move";
+  const html = _bHead(o.brandName, mv ? "APPOINTMENT MOVED BY THE CLIENT" : "APPOINTMENT CANCELLED BY THE CLIENT", mv ? "#B5904E" : "#C9564F") +
+    '<p style="margin:0 0 10px"><b>' + esc(o.name || "A client") + '</b> ' + (mv ? 'changed their appointment from the link in their email.' : 'cancelled their appointment from the link in their email.') + '</p>' +
+    '<table style="font-size:14px;line-height:2;margin:6px 0">' +
+    (o.service ? '<tr><td>💆</td><td style="padding-left:8px">' + esc(o.service) + '</td></tr>' : '') +
+    '<tr><td>📅</td><td style="padding-left:8px">' + (mv ? '<s style="color:' + _R.muted + '">' + esc(_whenEn(o.oldUtc, o.tz)) + '</s><br><b>→ ' + esc(_whenEn(o.newUtc, o.tz)) + '</b>' : '<s>' + esc(_whenEn(o.oldUtc, o.tz)) + '</s>') + '</td></tr>' +
+    (o.staff ? '<tr><td>👩</td><td style="padding-left:8px">' + esc(o.staff) + '</td></tr>' : '') +
+    (o.reason ? '<tr><td>💬</td><td style="padding-left:8px">“' + esc(o.reason) + '”</td></tr>' : '') +
+    (o.contact ? '<tr><td>📞</td><td style="padding-left:8px">' + esc(o.contact) + '</td></tr>' : '') +
+    '</table>' +
+    '<p style="font-size:13px;color:' + _R.muted + '">' + (mv ? 'Your agenda in the app is already up to date.' : 'The time slot is bookable online again. Clients on the waiting list for that day have been notified automatically.') + '</p>' +
+    '<p style="font-size:12px;color:' + _R.muted + '">.HOSPIRE PRO</p>' + _bFoot;
+  const short = new Date(o.oldUtc).toLocaleString("en-GB", { timeZone: o.tz || "Europe/Paris", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return _send(to, o.brandName, (mv ? "↻ Appointment moved — " : "❌ Appointment cancelled — ") + (o.name || "Client") + " · " + short, html);
+}
+async function sendOwnerNotifEn(o) {
+  const to = String(o.ownerEmail || "").trim(); if (!to) return false;
+  const html = _bHead(o.brandName, "NEW APPOINTMENT", "#2E9E6B") +
+    '<p style="margin:0 0 10px">A new appointment has just been booked on your website.</p>' +
+    '<table style="font-size:14px;line-height:2;margin:6px 0">' +
+    '<tr><td>👤</td><td style="padding-left:8px">' + esc(o.name) + '</td></tr>' +
+    (o.service ? '<tr><td>💆</td><td style="padding-left:8px">' + esc(o.service) + '</td></tr>' : '') +
+    '<tr><td>📅</td><td style="padding-left:8px">' + esc(_whenEn(o.sUtc, o.tz)) + '</td></tr>' +
+    (o.staff ? '<tr><td>👩</td><td style="padding-left:8px">With ' + esc(o.staff) + '</td></tr>' : '') +
+    (o.contact ? '<tr><td>📞</td><td style="padding-left:8px">' + esc(o.contact) + '</td></tr>' : '') +
+    (o.notes ? '<tr><td>📝</td><td style="padding-left:8px">' + esc(o.notes) + '</td></tr>' : '') +
+    '</table><p style="font-size:12px;color:' + _R.muted + '">.HOSPIRE PRO</p>' + _bFoot;
+  return _send(to, o.brandName, "🔔 New appointment — " + o.brandName, html);
 }

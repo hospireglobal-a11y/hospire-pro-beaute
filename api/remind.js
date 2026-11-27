@@ -12,7 +12,7 @@ function signTok(id, blogId) {
   const sig = crypto.createHmac("sha256", sec).update("manage:" + id + ":" + blogId).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 24);
   return id + "." + sig;
 }
-function manageUrl(id, blogId) { return BASE_URL + "/gerer.html?b=" + encodeURIComponent(blogId) + "&t=" + encodeURIComponent(signTok(id, blogId)); }
+function manageUrl(id, blogId, lang) { return BASE_URL + "/gerer.html?b=" + encodeURIComponent(blogId) + "&t=" + encodeURIComponent(signTok(id, blogId)) + (lang === "en" ? "&lang=en" : ""); }
 function _btn(href, txt, ghost) {
   return '<a href="' + esc(href) + '" style="display:inline-block;margin:5px 4px;padding:12px 22px;border-radius:100px;font-weight:700;font-size:14.5px;text-decoration:none;' +
     (ghost ? 'background:#fff;color:#B5567F;border:1.5px solid #E88FA8' : 'background:#E88FA8;color:#fff;border:1.5px solid #E88FA8') + '">' + txt + '</a>';
@@ -36,7 +36,30 @@ async function sbREST(URL, KEY, path, opts) {
   return { ok: r.ok, status: r.status, data: data };
 }
 
+async function sendReminderEn(o) {
+  const RK = (process.env.RESEND_API_KEY || "").trim();
+  const FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
+  if (!RK || !o.email) return false;
+  try {
+    const dt = new Date(o.sUtc).toLocaleString("en-GB", { timeZone: o.tz || TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    const html =
+      '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#4A333A">' +
+      '<div style="background:#FCF5F3;border:1px solid #F4E4E8;border-bottom:none;padding:20px 24px;border-radius:14px 14px 0 0"><div style="font-family:Georgia,serif;font-size:20px;font-weight:600">' + esc(o.brandName) + '</div><div style="color:#B5567F;font-size:13px;letter-spacing:.05em;font-weight:700">APPOINTMENT REMINDER</div></div>' +
+      '<div style="border:1px solid #F4E4E8;border-top:none;border-radius:0 0 14px 14px;padding:22px 24px;background:#fff">' +
+      '<p style="font-size:15px">Hello ' + esc(o.name) + ',</p>' +
+      '<p style="font-size:15px;line-height:1.6">A quick reminder: we look forward to seeing you <b>tomorrow</b>!</p>' +
+      '<table style="font-size:14px;line-height:2;margin:8px 0">' + (o.service ? '<tr><td>💆</td><td style="padding-left:8px">' + esc(o.service) + '</td></tr>' : '') + '<tr><td>📅</td><td style="padding-left:8px">' + esc(dt) + '</td></tr></table>' +
+      (o.manageUrl ? ('<div style="text-align:center;margin:18px 0 4px">' + _btn(o.manageUrl + "&a=confirm", "✓ I confirm I'm coming") + (o.canMove ? _btn(o.manageUrl + "&a=move", "Change", true) : '') + (o.canCancel ? _btn(o.manageUrl + "&a=cancel", "Cancel", true) : '') + '</div>' +
+        '<p style="text-align:center;font-size:12px;color:#9C7F89;line-height:1.6;margin:10px 0 14px">' + (o.canCancel ? "Can't make it? Let us know in one click so someone else can enjoy the slot 🌸" : (o.lateNoteEn || "Can't make it? Please let us know as soon as possible.")) + '</p>') : '') +
+      '<p style="font-size:13px;color:#9C7F89">See you tomorrow,<br>' + esc(o.brandName) + '</p></div></div>';
+    const er = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: esc(o.brandName) + " <" + FROM + ">", to: [o.email], subject: "Reminder: your appointment tomorrow at " + o.brandName, html: html, reply_to: o.replyTo || undefined }) });
+    return er.ok;
+  } catch (e) { return false; }
+}
+
 async function sendReminder(o) {
+  if (o.lang === "en") return sendReminderEn(o);
   const RK = (process.env.RESEND_API_KEY || "").trim();
   const FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
   if (!RK || !o.email) return false;
@@ -90,7 +113,8 @@ module.exports = async function handler(req, res) {
   const end = new Date(start.getTime() + 24 * 3600 * 1000);
 
   const q = "reservations?select=id,blog_id,name,email,date_time,covers,adults,children,service,staff_id&status=eq.confirmed&reminded=eq.false&email=not.is.null&date_time=gte." + start.toISOString() + "&date_time=lt." + end.toISOString();
-  const r = await sbREST(URL, KEY, q);
+  let r = await sbREST(URL, KEY, q.replace("service,staff_id&", "service,staff_id,lang&"));
+  if (!r.ok) r = await sbREST(URL, KEY, q); // colonne lang absente
   const rows = (r.data || []).filter(function (x) { return x.email; });
 
   const cfgCache = {};
@@ -114,8 +138,11 @@ module.exports = async function handler(req, res) {
     const enabled = m.enabled !== false;
     const early = (new Date(x.date_time).getTime() - Date.now()) / 3600000 > dl;
     const tel = cfg.phone ? ('Un empêchement ? Appelez-nous au <a href="tel:' + esc(String(cfg.phone).replace(/\s+/g, '')) + '" style="color:#B5567F;text-decoration:none;font-weight:600">' + esc(cfg.phone) + '</a>.') : '';
+    const rl = (x.lang === "en" || x.lang === "fr") ? x.lang : (cfg.lang === "en" ? "en" : "fr");
+    const telEn = cfg.phone ? ("Can't make it? Please call us on <a href=\"tel:" + esc(String(cfg.phone).replace(/\s+/g, '')) + "\" style=\"color:#B5567F;text-decoration:none;font-weight:600\">" + esc(cfg.phone) + "</a>.") : "";
     const ok = await sendReminder({
-      manageUrl: enabled ? manageUrl(x.id, x.blog_id) : "", canMove: early && mc > 0, canCancel: early, lateNote: tel,
+      lang: rl, lateNoteEn: telEn,
+      manageUrl: enabled ? manageUrl(x.id, x.blog_id, rl) : "", canMove: early && mc > 0, canCancel: early, lateNote: tel,
       brandName: cfg.name || (_beauty ? "L'institut" : "Le restaurant"), name: x.name || "", email: x.email,
       sUtc: new Date(x.date_time), party: party, service: x.service || "", beauty: _beauty,
       phone: cfg.phone || "", tz: cfg.tz || TZ, replyTo: cfg.email || undefined

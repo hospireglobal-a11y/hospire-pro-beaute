@@ -48,7 +48,9 @@ module.exports = async function handler(req, res) {
     Object.keys(info0).forEach(function (k) { info[k] = clean(info0[k]); });
     const catIcons = {};
     if (data.catIcons && typeof data.catIcons === "object") Object.keys(data.catIcons).forEach(function (k) { const v = clean(data.catIcons[k]); if (/^[a-z]{2,12}$/.test(v)) catIcons[clean(k)] = v; });
-    return res.status(200).json({ carte: carte, hours: hours, info: info, name: clean(data.name), catIcons: catIcons });
+    const theme = {};
+    if (data.theme && typeof data.theme === "object") Object.keys(data.theme).forEach(function (k) { const v = clean(data.theme[k]); if (/^[a-z]{2,8}$/i.test(k) && /^#[0-9a-f]{3,8}$/i.test(v)) theme[k] = v; });
+    return res.status(200).json({ carte: carte, hours: hours, info: info, name: clean(data.name), catIcons: catIcons, theme: theme });
   } catch (e) {
     return res.status(502).json({ error: String(e) });
   }
