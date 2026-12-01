@@ -146,6 +146,17 @@ module.exports = async function handler(req, res) {
       const e = String(x.email || "").trim().toLowerCase();
       if (e && /@/.test(e) && !seen[e]) { seen[e] = 1; recips.push(e); }
     });
+    // + clientes importées (table clients) ayant accepté les offres par email — dédoublonnées avec les réservations
+    for (let off = 0; off < 50000; off += 1000) {
+      const cr = await fetch(URL_ + "/rest/v1/clients?blog_id=eq." + encodeURIComponent(blogId) + "&marketing_email=eq.true&email=not.is.null&select=email&order=created_at.asc&limit=1000&offset=" + off, { headers: SH });
+      if (!cr.ok) break; // table absente → comportement d'avant
+      const part = await cr.json();
+      (Array.isArray(part) ? part : []).forEach(function (x) {
+        const e = String(x.email || "").trim().toLowerCase();
+        if (e && /@/.test(e) && !seen[e]) { seen[e] = 1; recips.push(e); }
+      });
+      if (!Array.isArray(part) || part.length < 1000) break;
+    }
     const ur2 = await fetch(URL_ + "/rest/v1/marketing_unsubs?blog_id=eq." + encodeURIComponent(blogId) + "&select=email", { headers: SH });
     const un = await ur2.json();
     const out = {}; (Array.isArray(un) ? un : []).forEach(function (x) { out[String(x.email || "").toLowerCase()] = 1; });
