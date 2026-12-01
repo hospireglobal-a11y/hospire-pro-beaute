@@ -495,6 +495,10 @@
   .cltoast .cx{margin-left:auto;color:var(--muted);font-size:13px;padding-left:6px}
   body.dark .cltoast{background:#241E17;border-color:#332B22;border-left-color:#E88FA8}
   body:not(.beauty) #pushBtn{display:none}
+  body:not(.beauty) #crmImportBtn{display:none}
+  .ci-tr{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13px}
+  .ci-tr span{flex:0 0 170px;color:var(--muted)}
+  .ci-tr select{flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:13px;background:var(--surface,#fff);color:var(--ink)}
   /* Hospi slide-over */
   #hospiBack{position:fixed;inset:0;z-index:55;background:rgba(20,19,16,.38);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:.35s ease}
   #hospiBack.on{opacity:1;pointer-events:auto}
@@ -1021,7 +1025,7 @@
 
   <!-- MES CLIENTS (CRM + Email marketing) -->
   <section class="page" id="crm">
-    <div class="shead"><div><div class="t">Mes clients</div><div class="m"><span class="live">à toi</span> · ta base email · marketing sans commission</div></div><button class="btn gold" onclick="openCampaign()">✦ Nouvelle campagne</button></div>
+    <div class="shead"><div><div class="t">Mes clients</div><div class="m"><span class="live">à toi</span> · ta base email · marketing sans commission</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="crmImportBtn" onclick="openClientImport()">📥 Importer mes clientes</button><button class="btn gold" onclick="openCampaign()">✦ Nouvelle campagne</button></div></div>
     <div class="band">
       <div class="cell"><div class="lbl">Clients</div><div class="num" id="crm_total">—</div><div class="delta">emails uniques</div></div>
       <div class="cell"><div class="lbl">Abonnés aux offres</div><div class="num" id="crm_subs">—</div><div class="delta">reçoivent tes campagnes</div></div>
@@ -1367,6 +1371,21 @@
   </div>
 </div>
 
+<div id="clientImportModal" style="display:none;position:fixed;inset:0;z-index:59;background:rgba(26,21,16,.35);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:24px">
+  <div class="m" style="background:rgba(255,255,255,.97);border:1px solid rgba(255,255,255,.9);border-radius:24px;padding:26px;width:620px;max-width:100%;max-height:88vh;overflow:auto;box-shadow:var(--shadow-lg)">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px">
+      <div><div class="eyebrow" style="margin:0 0 4px">Base clientes</div><div class="disp" style="font-size:23px;font-weight:600">Importer mes clientes</div></div>
+      <span onclick="document.getElementById('clientImportModal').style.display='none'" style="cursor:pointer;color:var(--muted);width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);font-size:15px;flex-shrink:0">✕</span>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.55">Fichier Excel (.xlsx) ou CSV exporté de ton ancien logiciel (Salonkee, Planity, fichier maison…). Les doublons sont fusionnés automatiquement et rien n'est envoyé à tes clientes.</p>
+    <input type="file" id="ci_file" accept=".xlsx,.xls,.csv,text/csv" onchange="ciRead(this)" style="margin-bottom:12px">
+    <div id="ci_map" style="display:none"></div>
+    <div id="ci_stats" style="display:none;margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--bg);font-size:13.5px;line-height:1.7"></div>
+    <label id="ci_consentBox" style="display:none;gap:9px;align-items:flex-start;font-size:12.5px;color:var(--muted);line-height:1.5;margin:6px 0 12px;text-transform:none;letter-spacing:0;font-weight:500"><input type="checkbox" id="ci_consent" style="width:auto;margin-top:2px"><span>Je confirme que les clientes marquées « newsletter / offres » dans ce fichier ont accepté de recevoir mes offres par email. Sans cette case, elles sont importées sans abonnement (elles recevront seulement les messages liés à leurs rendez-vous).</span></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="ci_preview" style="display:none" onclick="ciRun(false)">Analyser le fichier</button><button class="btn gold" id="ci_go" style="display:none" onclick="ciRun(true)">Importer</button></div>
+    <div id="ci_res" style="font-size:13px;margin-top:10px"></div>
+  </div>
+</div>
 <div id="campaignModal" style="display:none;position:fixed;inset:0;z-index:59;background:rgba(26,21,16,.35);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:24px">
   <div class="m" style="background:rgba(255,255,255,.96);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.9);border-radius:24px;padding:26px;width:560px;max-width:100%;max-height:88vh;overflow:auto;box-shadow:var(--shadow-lg)">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px">
@@ -2601,8 +2620,19 @@ window.loadCrm=async function(){
     if(t&&(!map[e].last||t>map[e].last)){map[e].last=t;if(r.name)map[e].name=r.name;}
     if(r.marketing_consent===true)map[e].consent=true;
   });
+  // + clientes importées (Excel) : clé email, sinon téléphone
+  var imp=[];try{imp=await window._loadImportedClients(blog);}catch(e){}
+  imp.forEach(function(c){
+    var e=String(c.email||'').trim().toLowerCase();if(e.indexOf('@')<0)e='';
+    var key=e||(c.phone?'tel:'+_pk(c.phone):'');if(!key)return;
+    if(!map[key])map[key]={email:e,phone:c.phone||'',name:c.name||'',count:0,last:null,consent:false,imported:true};
+    var m=map[key];if(!m.phone&&c.phone)m.phone=c.phone;if(!m.name&&c.name)m.name=c.name;
+    var t=c.last_visit?new Date(c.last_visit+'T12:00:00').getTime():0;if(t&&(!m.last||t>m.last))m.last=t;
+    if(c.marketing_email===true&&e)m.consent=true;
+  });
   var arr=Object.keys(map).map(function(k){return map[k];});
-  arr.forEach(function(c){c.unsub=!!unsub[c.email];c.subscribed=c.consent&&!c.unsub;});
+  arr.forEach(function(c){c.unsub=!!(c.email&&unsub[c.email]);c.subscribed=!!c.email&&c.consent&&!c.unsub;});
+  var _td=document.getElementById('crm_total');if(_td&&_td.nextElementSibling)_td.nextElementSibling.textContent=imp.length?'fiches clientes':'emails uniques';
   arr.sort(function(a,b){return (b.last||0)-(a.last||0);});
   window.__crmRows=arr;
   var subs=arr.filter(function(c){return c.subscribed;}).length;
@@ -2627,7 +2657,7 @@ function renderCrmTable(arr){
   arr.forEach(function(c){
     var last=c.last?new Date(c.last).toLocaleDateString((window.__loc||'fr-FR'),{day:'numeric',month:'short',year:'numeric'}):'—';
     var badge=c.subscribed?'<span style="color:var(--vert,#2E9E6B);font-weight:700">✓</span>':'<span style="color:#8C857A"'+(c.unsub?' title="Désinscrit"':'')+'>✕</span>';
-    h+='<tr style="border-top:1px solid var(--line)"><td style="padding:9px 10px 9px 0">'+_esc(c.name||'—')+'</td><td style="padding:9px 10px;color:var(--muted)">'+_esc(c.email)+'</td><td style="padding:9px 10px;text-align:center">'+c.count+'</td><td style="padding:9px 10px;color:var(--muted);white-space:nowrap">'+last+'</td><td style="padding:9px 0 9px 10px;text-align:center">'+badge+'</td></tr>';
+    h+='<tr style="border-top:1px solid var(--line)"><td style="padding:9px 10px 9px 0">'+_esc(c.name||'—')+'</td><td style="padding:9px 10px;color:var(--muted)">'+_esc(c.email||c.phone||'—')+'</td><td style="padding:9px 10px;text-align:center">'+c.count+'</td><td style="padding:9px 10px;color:var(--muted);white-space:nowrap">'+last+'</td><td style="padding:9px 0 9px 10px;text-align:center">'+badge+'</td></tr>';
   });
   h+='</tbody></table>';
   box.innerHTML=h;
@@ -2636,7 +2666,98 @@ function renderCrmTable(arr){
 window.crmFilter=function(q){
   q=(q||'').trim().toLowerCase();
   var arr=window.__crmRows||[];
-  renderCrmTable(!q?arr:arr.filter(function(c){return (c.name||'').toLowerCase().indexOf(q)>=0||(c.email||'').indexOf(q)>=0;}));
+  renderCrmTable(!q?arr:arr.filter(function(c){return (c.name||'').toLowerCase().indexOf(q)>=0||(c.email||'').indexOf(q)>=0||(q.replace(/\D/g,'').length>=3&&String(c.phone||'').replace(/\D/g,'').indexOf(q.replace(/\D/g,''))>=0);}));
+};
+/* ---- Importer mes clientes (Excel / CSV) — lecture dans le navigateur, normalisation + fusion côté serveur (/api/clients) ---- */
+var CI_FIELDS=[
+ ['prename','Prénom',['prename','prenom','firstname','first name','vorname','nombre']],
+ ['name','Nom de famille',['name','nom','lastname','last name','surname','nachname','nom de famille','apellido']],
+ ['fullname','Nom complet',['nom complet','full name','fullname','client','cliente','customer','nom et prenom']],
+ ['email','Email',['email','e-mail','mail','courriel','adresse email']],
+ ['phone','Téléphone',['mobile','telephone','tel','phone','portable','natel','gsm','numero','mobile phone','telefono']],
+ ['areaCode','Indicatif pays',['mobileareacode','indicatif','country code','area code','prefixe']],
+ ['lang','Langue',['langpref','langue','language','lang','idioma']],
+ ['gender','Genre',['gender','genre','sexe','sex']],
+ ['birthday','Anniversaire',['birthday','anniversaire','date de naissance','birth date','dob','naissance']],
+ ['marketing_email','Accepte les offres par email',['wantsnewsletteremail','newsletter','newsletter email','consentement email','opt-in email','optin email','marketing email','offres email']],
+ ['marketing_sms','Accepte les offres par SMS',['wantsnewslettersms','newsletter sms','sms marketing','offres sms','optin sms']],
+ ['loyalty_points','Points fidélité',['loyaltypoints','points fidelite','points','fidelite']],
+ ['first_visit','Première visite',['firstbookingdate','premiere visite','first visit','first booking','premier rdv']],
+ ['last_visit','Dernière visite',['lastbookingdate','derniere visite','last visit','last booking','dernier rdv']]
+];
+window.__ci={rows:[],cols:[],map:{}};
+function _ciN(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[_\-.]/g,' ').replace(/\s+/g,' ').trim();}
+function _ciLoadXlsx(){ // SheetJS (Apache-2.0) hébergé sur notre domaine, CDN en secours
+  function load(src){return new Promise(function(ok,ko){var s=document.createElement('script');s.src=src;s.onload=function(){window.XLSX?ok(window.XLSX):ko(new Error('XLSX'));};s.onerror=function(){ko(new Error('XLSX'));};document.head.appendChild(s);});}
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  return load('/xlsx.full.min.js').catch(function(){return load('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}).catch(function(){throw new Error('Lecteur Excel indisponible');});}
+window.openClientImport=function(){
+  var f=document.getElementById('ci_file');if(f)f.value='';
+  ['ci_map','ci_stats','ci_preview','ci_go','ci_consentBox'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
+  document.getElementById('ci_res').textContent='';window.__ci={rows:[],cols:[],map:{}};
+  document.getElementById('clientImportModal').style.display='flex';
+};
+window.ciRead=async function(inp){
+  var res=document.getElementById('ci_res'),file=inp.files&&inp.files[0];if(!file)return;
+  res.style.color='var(--muted)';res.textContent='Lecture du fichier…';
+  try{
+    var XL=await _ciLoadXlsx();var buf=await file.arrayBuffer();
+    var wb=XL.read(buf,{type:'array',cellDates:false});
+    var ws=wb.Sheets[wb.SheetNames[0]];
+    var rows=XL.utils.sheet_to_json(ws,{defval:'',raw:false});
+    if(!rows.length){res.style.color='var(--rouge)';res.textContent='Fichier vide.';return;}
+    var cols=Object.keys(rows[0]);
+    // mapping automatique
+    var map={},used={};
+    CI_FIELDS.forEach(function(f){var hit=cols.filter(function(c){return !used[c]&&f[2].indexOf(_ciN(c))>=0;})[0];if(hit){map[f[0]]=hit;used[hit]=1;}});
+    if(map.name&&!map.prename&&!map.fullname){map.fullname=map.name;delete map.name;} // une seule colonne « Nom » = nom complet
+    window.__ci={rows:rows,cols:cols,map:map,file:file.name};
+    var h='<div style="font-size:12px;color:var(--muted);margin-bottom:8px">'+rows.length+' lignes lues dans « '+_esc(file.name)+' ». Vérifie la correspondance des colonnes :</div>';
+    CI_FIELDS.forEach(function(f){
+      h+='<div class="ci-tr"><span>'+f[1]+'</span><select onchange="ciMap(\''+f[0]+'\',this.value)"><option value="">— (aucune)</option>'+cols.map(function(c){return '<option value="'+_esc(c)+'"'+(map[f[0]]===c?' selected':'')+'>'+_esc(c)+'</option>';}).join('')+'</select></div>';
+    });
+    var m=document.getElementById('ci_map');m.innerHTML=h;m.style.display='block';
+    document.getElementById('ci_preview').style.display='';document.getElementById('ci_go').style.display='none';document.getElementById('ci_stats').style.display='none';
+    res.textContent='';
+    window.ciRun(false);
+  }catch(e){res.style.color='var(--rouge)';res.textContent='Impossible de lire ce fichier : '+(e&&e.message||e);}
+};
+window.ciMap=function(k,v){if(v)window.__ci.map[k]=v;else delete window.__ci.map[k];document.getElementById('ci_go').style.display='none';};
+function _ciRows(withConsent){
+  var M=window.__ci.map;
+  return window.__ci.rows.map(function(r){var o={};CI_FIELDS.forEach(function(f){var c=M[f[0]];if(c)o[f[0]]=String(r[c]==null?'':r[c]);});
+    if(!withConsent){o.marketing_email='';o.marketing_sms='';}return o;});
+}
+window.ciRun=async function(doImport){
+  var res=document.getElementById('ci_res'),st=document.getElementById('ci_stats');
+  var M=window.__ci.map;
+  if(!M.fullname&&!M.prename&&!M.name){res.style.color='var(--rouge)';res.textContent='Indique au moins la colonne du nom.';return;}
+  if(!M.email&&!M.phone){res.style.color='var(--rouge)';res.textContent="Indique au moins la colonne de l'email ou du téléphone.";return;}
+  var consent=!!(document.getElementById('ci_consent')&&document.getElementById('ci_consent').checked);
+  res.style.color='var(--muted)';res.textContent=doImport?'Import en cours…':'Analyse…';
+  try{
+    try{await sb.auth.refreshSession();}catch(e){}
+    var ses=(await sb.auth.getSession()).data.session;if(!ses){res.style.color='var(--rouge)';res.textContent='Connecte-toi pour importer.';return;}
+    var r=await fetch('/api/clients',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:ses.access_token,blogId:String(window.currentBlog),op:doImport?'import':'preview',rows:_ciRows(doImport?consent:true),source:'import'})});
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok){res.style.color='var(--rouge)';res.textContent='Erreur : '+(j.error||r.status);return;}
+    var s=j.stats||{};
+    st.innerHTML=(doImport?'<b>✓ Import terminé</b><br>':'<b>Aperçu</b> (rien n\'est encore enregistré)<br>')
+      +s.sourceRows+' lignes · <b>'+s.final+' clientes</b> après fusion des doublons ('+s.absorbed+' lignes fusionnées)<br>'
+      +s.withEmail+' avec email · '+s.withPhone+' avec téléphone · <b>'+s.emailSubscribers+'</b> acceptent les offres par email<br>'
+      +(s.noContact?s.noContact+' écartées (ni email ni téléphone) · ':'')+(s.badEmail?s.badEmail+' emails invalides ignorés · ':'')
+      +(s.existing?s.updated+' déjà dans ta base (complétées) · '+s.newClients+' nouvelles':(s.newClients+' nouvelles'))
+      +(doImport&&s.failed?'<br><span style="color:var(--rouge)">'+s.failed+' non enregistrées'+(s.lastError?' : '+_esc(s.lastError):'')+'</span>':'');
+    st.style.display='block';
+    if(!doImport){
+      document.getElementById('ci_go').style.display='';document.getElementById('ci_consentBox').style.display=s.emailSubscribers?'flex':'none';
+      res.textContent='';
+    }else{
+      res.style.color='var(--vert)';res.textContent='Tes clientes apparaissent maintenant dans « Mes clientes » et dans la prise de rendez-vous.';
+      document.getElementById('ci_go').style.display='none';document.getElementById('ci_preview').style.display='none';document.getElementById('ci_consentBox').style.display='none';
+      if(window.loadCrm)window.loadCrm();if(window.loadNrClients)window.loadNrClients(true);
+    }
+  }catch(e){res.style.color='var(--rouge)';res.textContent='Erreur : '+e;}
 };
 /* ---- Nouvelle campagne (email marketing) ---- */
 window.openCampaign=function(){
@@ -3192,6 +3313,16 @@ window.resaDelete=async function(){
 };
 /* ===== Autocomplétion clientes (réservation manuelle) — tape « clara » → propose les clientes existantes ===== */
 function _nrNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');}
+/* Clientes importées (table clients) — lecture paginée, [] si la table n'existe pas */
+function _pk(p){var d=String(p||'').replace(/\D/g,'');return d.length>=9?d.slice(-9):d;}
+window._loadImportedClients=async function(blog){
+  var all=[];if(typeof sb==='undefined'||!sb||!blog)return all;
+  for(var off=0;off<30000;off+=1000){
+    var r=await sb.from('clients').select('name,phone,email,last_visit,first_visit,marketing_email').eq('blog_id',String(blog)).order('created_at',{ascending:true}).range(off,off+999);
+    if(r.error||!r.data)break;all=all.concat(r.data);if(r.data.length<1000)break;
+  }
+  return all;
+};
 window.loadNrClients=async function(force){
   if(typeof sb==='undefined'||!sb||!window.currentBlog)return;
   if(!force&&window.__nrClients&&(Date.now()-(window.__nrClientsAt||0)<300000))return; // cache 5 min
@@ -3201,7 +3332,7 @@ window.loadNrClients=async function(force){
     rows.forEach(function(x){
       var nm=(x.name||'').trim();if(!nm)return;
       var phone=(x.phone||'').trim(),email=(x.email||'').trim();
-      var key=_nrNorm(nm)+'|'+(phone||email||'').toLowerCase();
+      var key=_nrNorm(nm)+'|'+(_pk(phone)||email.toLowerCase()||'');
       var c=map[key];
       if(!c){c={name:nm,phone:phone,email:email,count:0,last:x.date_time||'',notes:'',service:''};map[key]=c;}
       c.count++;
@@ -3210,6 +3341,16 @@ window.loadNrClients=async function(force){
       // rows triés du + récent au + ancien → le 1er non-vide rencontré = le + récent
       if(!c.notes&&(x.notes||'').trim())c.notes=(x.notes||'').trim();
       if(!c.service&&(x.service||'').trim())c.service=(x.service||'').trim();
+    });
+    // + clientes importées (Excel) : même clé ; sans RDV → count 0, last = dernière visite connue
+    var imp=[];try{imp=await window._loadImportedClients(window.currentBlog);}catch(e){}
+    imp.forEach(function(x){
+      var nm=(x.name||'').trim();if(!nm)return;
+      var phone=(x.phone||'').trim(),email=(x.email||'').trim();
+      var key=_nrNorm(nm)+'|'+(_pk(phone)||email.toLowerCase()||'');
+      var c=map[key];
+      if(!c){c={name:nm,phone:phone,email:email,count:0,last:x.last_visit||'',notes:'',service:'',imported:true};map[key]=c;}
+      else{if(!c.phone&&phone)c.phone=phone;if(!c.email&&email)c.email=email;if(x.last_visit&&x.last_visit>(c.last||''))c.lastVisit=x.last_visit;}
     });
     var arr=[];for(var k in map)arr.push(map[k]);
     arr.sort(function(a,b){return (b.last||'').localeCompare(a.last||'')||(b.count-a.count);}); // plus récent, puis plus fréquent
@@ -3221,7 +3362,8 @@ function _nrShowTag(c){
   var t=document.getElementById('nr_clientTag');if(!t)return;
   var habit=c.count>=3; // habituelle = au moins 3 passages
   var bits=[];
-  bits.push((habit?'<b>✨ Cliente habituelle</b> · ':'')+c.count+' visite'+(c.count>1?'s':''));
+  if(c.count)bits.push((habit?'<b>✨ Cliente habituelle</b> · ':'')+c.count+' visite'+(c.count>1?'s':''));
+  else bits.push('Cliente importée'+(c.last?'':' · aucune visite enregistrée'));
   if(c.last){try{bits.push('dernière : '+new Date(c.last).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}));}catch(e){}}
   if(c.service)bits.push('souvent : '+_esc(c.service));
   t.innerHTML=bits.join('<br>');
@@ -3239,6 +3381,7 @@ window._nrAcFilter=function(){
   box.innerHTML=hits.map(function(c,i){
     var sub=[c.phone,c.email].filter(Boolean).join(' · ');
     var hab=c.count>=3?' <span class="nr-ac-hab">✨ habituelle</span>':(c.count>1?' <span class="nr-ac-hab" style="color:var(--muted)">'+c.count+'×</span>':'');
+    if(!c.count&&c.last){try{hab=' <span class="nr-ac-hab" style="color:var(--muted)">dernière visite : '+new Date(String(c.last).slice(0,10)+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'})+'</span>';}catch(e){}}
     return '<div class="nr-ac-item" data-i="'+i+'" onmousedown="event.preventDefault();_nrAcPick('+i+')"><div class="nr-ac-n">'+_esc(c.name)+hab+'</div>'+(sub?('<div class="nr-ac-s">'+_esc(sub)+'</div>'):'')+'</div>';
   }).join('');
   box.style.display='block';
@@ -4055,6 +4198,12 @@ window.saveSite=async function(){
   /* clé FR : [EN, ES]. Les noms propres/marques (Instagram, Google, .HOSPIRE, Hospi…) restent identiques (absents = non traduits). */
   var T={
 "Mes clients":["My clients","Mis clientes"],
+"📥 Importer mes clientes":["📥 Import my clients","📥 Importar mis clientas"],"Importer mes clientes":["Import my clients","Importar mis clientas"],"Base clientes":["Client base","Base de clientas"],
+"Analyser le fichier":["Analyse the file","Analizar el archivo"],"Importer":["Import","Importar"],"fiches clientes":["client records","fichas de clientas"],
+"Cliente importée":["Imported client","Clienta importada"],"Prénom":["First name","Nombre"],"Nom de famille":["Last name","Apellido"],"Nom complet":["Full name","Nombre completo"],
+"Indicatif pays":["Country code","Prefijo"],"Langue":["Language","Idioma"],"Genre":["Gender","Género"],"Anniversaire":["Birthday","Cumpleaños"],
+"Accepte les offres par email":["Accepts email offers","Acepta ofertas por email"],"Accepte les offres par SMS":["Accepts SMS offers","Acepta ofertas por SMS"],
+"Points fidélité":["Loyalty points","Puntos de fidelidad"],"Première visite":["First visit","Primera visita"],"Dernière visite":["Last visit","Última visita"],
 "à toi":["yours","tuya"],
 "ta base email · marketing sans commission":["your email base · commission-free marketing","tu base de emails · marketing sin comisión"],
 "emails uniques":["unique emails","emails únicos"],
