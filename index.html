@@ -759,6 +759,7 @@
     <a data-sec="communaute">Communauté</a>
     <a data-sec="branding" class="brandingtab">✦ Mon branding</a>
     <a data-sec="clients" id="clientsTab" style="display:none">Clients</a>
+    <a id="espaceTab" target="_blank" rel="noopener" style="display:none">Mon espace .HOSPIRE</a>
   </nav>
   <div class="navr">
     <div class="langdd" id="langDd" data-i18n-skip>
@@ -1226,6 +1227,7 @@
       <div class="hs-it" data-go="branding"><div class="ic">✦</div><b>Mon branding</b><small>Ta voix, ton identité</small></div>
       <div class="hs-it" data-go="communaute"><div class="ic">🤝</div><b>Communauté</b><small>Bientôt ici</small></div>
       <div class="hs-it" data-go="clients" id="hubClients" style="display:none"><div class="ic">🔑</div><b>Clients</b><small>Gestion des accès (admin)</small></div>
+      <a class="hs-it" id="hubEspace" target="_blank" rel="noopener" style="display:none;text-decoration:none;color:inherit"><div class="ic">🏠</div><b>Mon espace .HOSPIRE</b><small>Mon site, l'app, mes prochaines étapes</small></a>
     </div>
   </div>
 </div>
@@ -1432,7 +1434,7 @@
 
 <script>
 const $=id=>document.getElementById(id);
-document.getElementById('menu').addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;
+document.getElementById('menu').addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!a.dataset.sec)return;
   document.querySelectorAll('#menu a').forEach(x=>x.classList.remove('on'));a.classList.add('on');
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));$(a.dataset.sec).classList.add('on');scrollTo({top:0,behavior:'smooth'});
   if(a.dataset.sec==='contenu'&&window.loadPlanning)window.loadPlanning();
@@ -1461,7 +1463,7 @@ $('hospiBtn').onclick=openHospi;
     go(g);});
   window.closeHub=function(){$('hubSheet').classList.remove('on');};
   $('hubSheet').addEventListener('click',function(e){if(e.target.id==='hubSheet')window.closeHub();});
-  document.querySelectorAll('#hubSheet .hs-it').forEach(function(it){it.addEventListener('click',function(){go(it.getAttribute('data-go'));window.closeHub();});});
+  document.querySelectorAll('#hubSheet .hs-it').forEach(function(it){it.addEventListener('click',function(){var g=it.getAttribute('data-go');if(g)go(g);window.closeHub();});});
   $('orbFab').onclick=openHospi;
   $('menu').addEventListener('click',function(e){var a=e.target.closest('a');if(a&&a.dataset.sec)highlight(a.dataset.sec);});
 })();
@@ -1628,6 +1630,20 @@ document.getElementById('branding').addEventListener('input',updateBProg);
 async function adminToken(){try{var s=await sb.auth.getSession();return s.data&&s.data.session?s.data.session.access_token:null;}catch(e){return null;}}
 async function adminCall(op,extra){var tok=await adminToken();if(!tok)return {error:'Session expirée'};
   try{var r=await fetch('/api/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:tok,op:op},extra||{}))});return await r.json();}catch(e){return {error:String(e)};}}
+/* « Mon espace .HOSPIRE » : lien personnel de l'établissement (etab_config.espace_url). Visible seulement s'il est configuré.
+   Lien = accès sans mot de passe à l'espace du client : jamais journalisé ni envoyé ailleurs. */
+window.loadEspace=async function(bid){
+  var els=[document.getElementById('espaceTab'),document.getElementById('hubEspace')];
+  els.forEach(function(el){if(el){el.style.display='none';el.removeAttribute('href');}});
+  if(!bid||!sb)return;
+  try{
+    var r=await sb.from('etab_config').select('espace_url').eq('blog_id',String(bid)).maybeSingle();
+    if(window.currentBlog!==bid)return;
+    var u=r&&r.data&&r.data.espace_url;
+    if(!u||!/^https:\/\/[^\s"'<>]+$/i.test(u))return;
+    els.forEach(function(el){if(el){el.setAttribute('href',u);el.style.display='';}});
+  }catch(e){}
+};
 window.loadClientsAdmin=async function(){
   try{var br=await (await fetch('/api/hub?action=brands')).json();var list=(br&&(br.data||br))||[];
     var sel=document.getElementById('ac_brand');if(sel){sel.innerHTML='';list.forEach(function(b){var o=document.createElement('option');o.value=(b.id||b.blogId);o.textContent=b.label;sel.appendChild(o);});}}catch(e){}
@@ -1674,7 +1690,7 @@ window.adminBranding=async function(blogId){if(!blogId){alert("Ce client n'a pas
   function draw(s){var c=$('chart');if(!c)return;if(chart)chart.destroy();var ctx=c.getContext('2d');
     var _ac=chartAccent();var grad=ctx.createLinearGradient(0,0,0,250);grad.addColorStop(0,'rgba('+_ac.rgb+',.28)');grad.addColorStop(1,'rgba('+_ac.rgb+',0)');
     chart=new Chart(c,{type:'line',data:{labels:s.map(p=>dlab(p.x)),datasets:[{data:s.map(p=>p.y),borderColor:_ac.line,backgroundColor:grad,fill:true,tension:.4,pointRadius:0,borderWidth:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{grid:{color:'rgba(0,0,0,.05)'},border:{display:false}},x:{grid:{display:false},ticks:{maxTicksLimit:8}}}}});}
-  async function load(){if(!cur)return;window.currentBlog=cur;if(window.loadResa)window.loadResa();if(window.startResaLive)window.startResaLive();if(window.loadProfile)window.loadProfile();if(window.renderReferral)window.renderReferral();
+  async function load(){if(!cur)return;window.currentBlog=cur;if(window.loadEspace)window.loadEspace(cur);if(window.loadResa)window.loadResa();if(window.startResaLive)window.startResaLive();if(window.loadProfile)window.loadProfile();if(window.renderReferral)window.renderReferral();
     var foll=await api('timeline',{blogId:cur,network:'instagram',subject:'account',metric:'followers',start:iso(30)+'T00:00:00',end:iso(0)+'T23:59:59'});
     var fv=(foll&&foll.data&&foll.data[0]&&foll.data[0].values)||[];
     var s=ser(fv).sort(function(a,b){return new Date(a.x)-new Date(b.x);});
@@ -4253,6 +4269,8 @@ window.saveSite=async function(){
 "Contenu":["Content","Contenido"],
 "Réputation":["Reputation","Reputación"],
 "Mon site":["My site","Mi web"],
+"Mon espace .HOSPIRE":["My .HOSPIRE space","Mi espacio .HOSPIRE"],
+"Mon site, l'app, mes prochaines étapes":["My site, the app, my next steps","Mi web, la app, mis próximos pasos"],
 "Bilan":["Report","Informe"],
 "Communauté":["Community","Comunidad"],
 "✦ Mon branding":["✦ My branding","✦ Mi marca"],
