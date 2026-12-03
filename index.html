@@ -1788,7 +1788,7 @@ window.adminBranding=async function(blogId){if(!blogId){alert("Ce client n'a pas
       }catch(e){}
     }
     paintNet('d_ttnet',tt,ttExtra);
-    var fb=await netFollowers(bid,'facebook','followers');
+    var fb=await netFollowers(bid,'facebook','pageFollows');
     var li=await netFollowers(bid,'linkedin','followers');
     paintNet('d_fbnet',fb);
     paintNet('d_linet',li);
