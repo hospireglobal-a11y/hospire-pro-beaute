@@ -1296,6 +1296,24 @@
     <button class="btn ghost sm" style="margin-top:10px" onclick="enablePush()" id="cf_pushBtn">🔔 Activer les notifications sur cet appareil</button>
     <div id="cf_pushRes" style="font-size:12px;margin-top:6px"></div>
   </div>
+  <div id="cf_equipeBox" style="display:none;margin:2px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px">
+    <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px">Écran Équipe</div>
+    <div style="font-size:13px;color:var(--muted);line-height:1.55;margin-bottom:10px">Un lien privé pour ton équipe : les rendez-vous du jour en direct (heure, soin, praticienne, salle, cliente, paiement, notes), sans accès à l'app. À ouvrir sur la tablette de l'accueil ou sur leur téléphone.</div>
+    <div id="cf_eqOff"><button class="btn gold sm" onclick="equipeToggle(true)">Créer le lien de l'équipe</button></div>
+    <div id="cf_eqOn" style="display:none">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="cf_eqLink" readonly style="flex:1;min-width:220px;font-size:12.5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted)">
+        <button class="btn ghost sm" onclick="equipeCopy()">Copier</button>
+        <a class="btn ghost sm" id="cf_eqOpen" target="_blank" rel="noopener" style="text-decoration:none">Ouvrir</a>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn ghost sm" onclick="equipeToggle(true)">↻ Nouveau lien (l'ancien ne marche plus)</button>
+        <button class="btn ghost sm" onclick="equipeToggle(false)">Désactiver</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:8px">Quelqu'un quitte l'équipe ? Génère un nouveau lien : l'ancien est coupé immédiatement.</div>
+    </div>
+    <div id="cf_eqRes" style="font-size:12px;margin-top:6px"></div>
+  </div>
   <div style="margin:6px 0 4px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600">Tables</div>
   <div id="cf_tables"></div>
   <button class="btn ghost sm" style="margin:8px 0 16px" onclick="cfAddTable()">+ Ajouter une table</button>
@@ -1644,6 +1662,14 @@ window.loadEspace=async function(bid){
     els.forEach(function(el){if(el){el.setAttribute('href',u);el.style.display='';}});
   }catch(e){}
 };
+/* Écran Équipe : jeton dans etab_config.equipe_token, créé/régénéré par la RPC equipe_token_set (propriétaire ou admin). */
+function _equipeUrl(tok){return location.origin+'/equipe.html?b='+encodeURIComponent(window.currentBlog||'')+'&t='+encodeURIComponent(tok);}
+function _equipePaint(tok){var on=document.getElementById('cf_eqOn'),off=document.getElementById('cf_eqOff');if(!on)return;on.style.display=tok?'':'none';off.style.display=tok?'none':'';if(tok){document.getElementById('cf_eqLink').value=_equipeUrl(tok);document.getElementById('cf_eqOpen').href=_equipeUrl(tok);}}
+window.equipeLoad=async function(){var r=document.getElementById('cf_eqRes');if(r)r.textContent='';try{var q=await sb.from('etab_config').select('equipe_token').eq('blog_id',String(window.currentBlog||'')).maybeSingle();_equipePaint(q&&q.data&&q.data.equipe_token||'');}catch(e){_equipePaint('');}};
+window.equipeToggle=async function(on){var r=document.getElementById('cf_eqRes');if(on&&document.getElementById('cf_eqOn').style.display!=='none'&&!confirm("Générer un nouveau lien ? L'ancien ne fonctionnera plus."))return;if(!on&&!confirm("Désactiver l'écran Équipe ? Le lien ne fonctionnera plus."))return;
+  try{var q=await sb.rpc('equipe_token_set',{p_blog:String(window.currentBlog||''),p_on:!!on});if(q.error)throw q.error;_equipePaint(q.data||'');if(r){r.style.color='var(--vert)';r.textContent=on?'✓ Lien prêt — copie-le et ouvre-le sur la tablette.':'✓ Écran Équipe désactivé.';}}
+  catch(e){if(r){r.style.color='var(--rouge)';r.textContent='Impossible pour le moment ('+((e&&e.message)||e)+').';}}};
+window.equipeCopy=function(){var i=document.getElementById('cf_eqLink');i.select();try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand('copy');}var r=document.getElementById('cf_eqRes');if(r){r.style.color='var(--vert)';r.textContent='✓ Lien copié.';}};
 window.loadClientsAdmin=async function(){
   try{var br=await (await fetch('/api/hub?action=brands')).json();var list=(br&&(br.data||br))||[];
     var sel=document.getElementById('ac_brand');if(sel){sel.innerHTML='';list.forEach(function(b){var o=document.createElement('option');o.value=(b.id||b.blogId);o.textContent=b.label;sel.appendChild(o);});}}catch(e){}
@@ -3694,6 +3720,7 @@ window.openResaConfig=async function(){
     document.getElementById('cf_pushRes').textContent='';if(window._pushUi)window._pushUi();}
   window.__cfRooms=JSON.parse(JSON.stringify(window.__resaCfg.rooms||[]));
   var _rb=document.getElementById('cf_roomsBox');if(_rb)_rb.style.display=_isBeauty()?'':'none';if(_isBeauty())renderCfRooms();
+  var _eb=document.getElementById('cf_equipeBox');if(_eb){_eb.style.display=_isBeauty()?'':'none';if(_isBeauty())equipeLoad();}
   renderCfTables();renderCfHours();
   document.getElementById('cf_res').textContent='';
   var turnField=document.getElementById('cf_turn')&&document.getElementById('cf_turn').closest('.field');
@@ -4270,6 +4297,14 @@ window.saveSite=async function(){
 "Réputation":["Reputation","Reputación"],
 "Mon site":["My site","Mi web"],
 "Mon espace .HOSPIRE":["My .HOSPIRE space","Mi espacio .HOSPIRE"],
+"Écran Équipe":["Team screen","Pantalla Equipo"],
+"Un lien privé pour ton équipe : les rendez-vous du jour en direct (heure, soin, praticienne, salle, cliente, paiement, notes), sans accès à l'app. À ouvrir sur la tablette de l'accueil ou sur leur téléphone.":["A private link for your team: today's appointments live (time, treatment, therapist, room, client, payment, notes), with no access to the app. Open it on the front-desk tablet or on their phones.","Un enlace privado para tu equipo: las citas del día en directo (hora, servicio, profesional, sala, clienta, pago, notas), sin acceso a la app. Para abrir en la tablet de recepción o en sus móviles."],
+"Créer le lien de l'équipe":["Create the team link","Crear el enlace del equipo"],
+"Copier":["Copy","Copiar"],
+"Ouvrir":["Open","Abrir"],
+"↻ Nouveau lien (l'ancien ne marche plus)":["↻ New link (the old one stops working)","↻ Nuevo enlace (el anterior deja de funcionar)"],
+"Désactiver":["Disable","Desactivar"],
+"Quelqu'un quitte l'équipe ? Génère un nouveau lien : l'ancien est coupé immédiatement.":["Someone leaves the team? Generate a new link: the old one is cut off immediately.","¿Alguien deja el equipo? Genera un enlace nuevo: el anterior se corta al instante."],
 "Mon site, l'app, mes prochaines étapes":["My site, the app, my next steps","Mi web, la app, mis próximos pasos"],
 "Bilan":["Report","Informe"],
 "Communauté":["Community","Comunidad"],
