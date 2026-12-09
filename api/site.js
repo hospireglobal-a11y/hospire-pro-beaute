@@ -37,6 +37,9 @@ module.exports = async function handler(req, res) {
       if (d.room) { o.room = clean(d.room); o.seats = Math.max(1, parseInt(d.seats, 10) || 1); }
       if (parseInt(d.nstaff, 10) > 1) o.nstaff = 2;
       if (d.noStaff) o.noStaff = true;
+      // Paiement en ligne (beauté) : règle par soin + ancien prix barré (offre)
+      if (d.pay) o.pay = clean(d.pay);
+      if (d.promo) o.promo = clean(d.promo);
       return o;
     });
     const hours = (Array.isArray(data.hours) ? data.hours : []).map(function (d) {

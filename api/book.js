@@ -119,7 +119,7 @@ module.exports = async function handler(req, res) {
   function reqDur(v) { var n = parseInt(v, 10); return (n && n > 0) ? n : turn; }
   async function dayResaStaff(dateStr) {
     const start = zonedToUtc(dateStr, "00:00", tz), end = new Date(start.getTime() + 36 * 3600 * 1000);
-    const qb = "reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&staff_id=not.is.null&date_time=gte." + start.toISOString() + "&date_time=lt." + end.toISOString();
+    const qb = "reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&or=(status.neq.awaiting_payment,created_at.gte." + new Date(Date.now() - 30 * 60000).toISOString() + ")&staff_id=not.is.null&date_time=gte." + start.toISOString() + "&date_time=lt." + end.toISOString();
     let r = await sb(qb + "&select=id,staff_id,staff2_id,date_time,end_time", {}, URL, KEY);
     if (!r.ok) r = await sb(qb + "&select=id,staff_id,date_time,end_time", {}, URL, KEY); // colonne staff2_id absente
     const out = [];
@@ -186,7 +186,7 @@ module.exports = async function handler(req, res) {
   function roomCap(id) { const r = roomOf(id); return r ? Math.max(1, parseInt(r.cap, 10) || 1) : 1; }
   async function dayRoom(dateStr, roomId) {
     const start = zonedToUtc(dateStr, "00:00", tz), end = new Date(start.getTime() + 36 * 3600 * 1000);
-    const r = await sb("reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&room_id=eq." + encodeURIComponent(roomId) + "&date_time=lt." + end.toISOString() + "&end_time=gt." + new Date(start.getTime() - 12 * 3600 * 1000).toISOString() + "&select=id,room_seats,date_time,end_time", {}, URL, KEY);
+    const r = await sb("reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&or=(status.neq.awaiting_payment,created_at.gte." + new Date(Date.now() - 30 * 60000).toISOString() + ")&room_id=eq." + encodeURIComponent(roomId) + "&date_time=lt." + end.toISOString() + "&end_time=gt." + new Date(start.getTime() - 12 * 3600 * 1000).toISOString() + "&select=id,room_seats,date_time,end_time", {}, URL, KEY);
     return (r.ok && Array.isArray(r.data) ? r.data : []).map(function (x) { return { id: x.id, seats: parseInt(x.room_seats, 10) || 1, s: new Date(x.date_time).getTime(), e: new Date(x.end_time).getTime() }; });
   }
   function roomFree(list, cap, seats, sMs, eMs) { let used = 0; list.forEach(function (x) { if (x.s < eMs && x.e > sMs) used += x.seats; }); return used + seats <= cap; }
@@ -450,6 +450,8 @@ module.exports = async function handler(req, res) {
     const rules = await rulesFor(service);
     const reqLang = (b.lang === "en" || b.lang === "fr") ? b.lang : "";
     const resLang = reqLang || LANGDEF;
+    const HOLD = b.hold === true; // paiement en ligne : la place est bloquée 30 min, confirmée par api/stripe.js après paiement
+    const initStatus = HOLD ? "awaiting_payment" : "confirmed";
     const langCol = (reqLang === "en" || cfg.lang) ? { lang: resLang } : {}; // jamais envoyé pour un institut FR sans réglage (Sonia)
     let saved = null;
     if (rules.active) {
@@ -465,7 +467,7 @@ module.exports = async function handler(req, res) {
           blog_id: blogId, name: name, phone: phone, email: email, contact: (phone || email),
           covers: 1, adults: 1, children: 0, date_time: sUtc.toISOString(), end_time: eUtc.toISOString(),
           staff_id: cb[0] ? cb[0].id : null, table_id: null, service: service, service_dur: dur,
-          source: "site", notes: notes, status: "confirmed", consent: true, marketing_consent: !!b.marketing
+          source: "site", notes: notes, status: initStatus, consent: true, marketing_consent: !!b.marketing
         }, extraCols(cb, rules), langCol);
         const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
         if (!ins.ok) { const m = JSON.stringify(ins.data || ""); if (m.indexOf("no_overlap") >= 0 || ins.status === 409) continue; break; }
@@ -488,7 +490,7 @@ module.exports = async function handler(req, res) {
         blog_id: blogId, name: name, phone: phone, email: email, contact: (phone || email),
         covers: 1, adults: 1, children: 0, date_time: sUtc.toISOString(), end_time: eUtc.toISOString(),
         staff_id: st.id, table_id: null, service: service, service_dur: dur,
-        source: "site", notes: notes, status: "confirmed", consent: true, marketing_consent: !!b.marketing
+        source: "site", notes: notes, status: initStatus, consent: true, marketing_consent: !!b.marketing
       };
       Object.assign(payload, langCol);
       const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
@@ -499,6 +501,7 @@ module.exports = async function handler(req, res) {
     }
     }
     if (!saved) return json(res, 409, { error: "Ce créneau vient d'être réservé. Merci de choisir un autre horaire." });
+    if (HOLD) return json(res, 200, { ok: true, hold: true, id: saved.id, staff: saved.staff, sUtc: sUtc.toISOString(), eUtc: eUtc.toISOString(), lang: resLang });
     const cal = saved.id ? calPack(saved.id, blogId, brandName, service, sUtc, eUtc, 0, resLang) : {};
     const pol0 = policy();
     const emailed = await sendConfirm({ lang: resLang, brandName: brandName, name: name, email: email, sUtc: sUtc, party: 1, service: service, staff: saved.staff, tz: tz, phone: cfg.phone || "", replyTo: cfg.email || b.replyTo, beauty: true,
@@ -555,6 +558,25 @@ module.exports = async function handler(req, res) {
     });
     if (!slots.length && pausedHitR) return json(res, 200, { slots: [], reason: "paused", turn: turn });
     return json(res, 200, { slots: slots, turn: turn });
+  }
+
+  // ====== POST action=paid (interne) : réservation payée / carte enregistrée → confirmée + e-mails ======
+  if (beauty && req.method === "POST" && b.action === "paid") {
+    if (!b._secret || b._secret !== KEY) return json(res, 403, { error: "interne" });
+    const xr = await sb("reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*", {}, URL, KEY);
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0];
+    if (!x) return json(res, 404, { error: "introuvable" });
+    if (x.status === "confirmed" && x.paid_at) return json(res, 200, { ok: true, already: true });
+    const upd = Object.assign({ status: "confirmed" }, b.set || {});
+    const ur = await sb("reservations?id=eq." + encodeURIComponent(String(x.id)), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(upd) }, URL, KEY);
+    if (!ur.ok) return json(res, 500, { error: "maj impossible", detail: JSON.stringify(ur.data).slice(0, 200) });
+    const sUtc = new Date(x.date_time), eUtc = new Date(x.end_time), xl = langOf(x);
+    const who = [staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : "");
+    const cal = calPack(x.id, blogId, brandCfg, x.service, sUtc, eUtc, 0, xl), pol0 = policy();
+    const emailed = await sendConfirm({ lang: xl, brandName: brandCfg, name: x.name, email: x.email, sUtc: sUtc, party: 1, service: x.service, staff: who, tz: tz, phone: cfg.phone || "", replyTo: cfg.email, beauty: true,
+      manageUrl: pol0.enabled ? cal.manageUrl : "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol0.deadlineH, canMove: pol0.maxChanges > 0, payLine: b.payLine || "" });
+    await sendOwnerNotif({ lang: OWNLANG, brandName: brandCfg, name: x.name, sUtc: sUtc, party: 1, service: x.service, staff: who, notes: (b.payLine ? "[" + b.payLine + "] " : "") + (x.notes || ""), contact: (x.phone || x.email), tz: tz, ownerEmail: cfg.email, beauty: true });
+    return json(res, 200, { ok: true, emailed: emailed, manage: (pol0.enabled && cal.manageUrl) || "" });
   }
 
   // ====== POST action=notify : envoyer une confirmation (réservation créée dans l'app) ======
@@ -839,6 +861,7 @@ async function sendConfirm(o) {
       '<tr><td>📅</td><td style="padding-left:8px">' + (o.moved && o.oldUtc ? '<s style="color:#B295A0">' + esc(_when(o.oldUtc, o.tz)) + '</s><br>→ <b>' + esc(dt) + '</b>' : esc(dt)) + '</td></tr>' +
       (o.beauty ? (o.staff ? '<tr><td>👩</td><td style="padding-left:8px">Avec ' + esc(o.staff) + '</td></tr>' : '') : '<tr><td>👥</td><td style="padding-left:8px">' + party + ' personne' + (party > 1 ? 's' : '') + '</td></tr>') +
       (o.allergens ? '<tr><td>⚠️</td><td style="padding-left:8px">Allergènes : ' + esc(o.allergens) + '</td></tr>' : '') +
+      (o.payLine ? '<tr><td>💳</td><td style="padding-left:8px">' + esc(o.payLine) + '</td></tr>' : '') +
       '</table>' +
       (o.manageUrl ? manageBlock(o) : ('<p style="font-size:13px;color:#8C857A;line-height:1.6">Une question, une modification ou une annulation ?' + (o.phone ? (' Appelez-nous au <a href="tel:' + esc(o.phone).replace(/\s+/g, '') + '" style="color:#B5904E;text-decoration:none">' + esc(o.phone) + '</a>.') : ' Contactez directement le restaurant.') + '</p>')) +
       '<p style="font-size:13px;color:#8C857A">À très bientôt,<br>' + esc(o.brandName) + '</p>' +
@@ -950,6 +973,7 @@ async function sendConfirmEn(o) {
     (o.service ? '<tr><td>💆</td><td style="padding-left:8px">' + esc(o.service) + '</td></tr>' : '') +
     '<tr><td>📅</td><td style="padding-left:8px">' + (o.moved && o.oldUtc ? '<s style="color:#B295A0">' + esc(_whenEn(o.oldUtc, o.tz)) + '</s><br>→ <b>' + esc(dt) + '</b>' : esc(dt)) + '</td></tr>' +
     (o.staff ? '<tr><td>👩</td><td style="padding-left:8px">With ' + esc(o.staff) + '</td></tr>' : '') +
+    (o.payLine ? '<tr><td>💳</td><td style="padding-left:8px">' + esc(o.payLine) + '</td></tr>' : '') +
     '</table>' +
     (o.manageUrl ? manageBlockEn(o) : (o.phone ? '<p style="font-size:13px;color:' + _R.muted + '">Any question or change? Call us on' + _telLine(o.phone) + '.</p>' : '')) +
     '<p style="font-size:13px;color:' + _R.muted + '">See you soon,<br>' + esc(o.brandName) + '</p>' + _bFoot;

@@ -100,7 +100,7 @@ module.exports = async function handler(req, res) {
       staff: who, room: x.room_id ? String(x.room_id) : null, seats: x.room_seats ? parseInt(x.room_seats, 10) : null,
       client: shortName(x.name), phone: String(x.phone || "").trim(),
       notes: String(x.notes || "").trim().slice(0, 300),
-      status: cancelled ? "cancelled" : (x.status === "pending" ? "pending" : "ok"),
+      status: cancelled ? "cancelled" : ((x.status === "pending" || x.status === "awaiting_payment") ? "pending" : "ok"),
       confirmed: !!x.client_confirmed_at,
       pay: payState(x), first: first,
       createdAt: x.created_at || null, cancelledAt: cAt || null,

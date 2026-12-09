@@ -1,0 +1,390 @@
+// .HOSPIRE PRO — Paiements en ligne (beauté) via Stripe Connect « Standard ».
+// GET  ?action=status&b=            → { enabled, live, pay:{mode,depositPct,noShowPct,hours,terms} }   (public, widget)
+// POST {action:"quote", blogId, items:[noms], gift?}          → ce qui sera encaissé (public)
+// POST {action:"checkout", blogId, booking:{…}, gift?, lang}  → bloque la place (30 min) + Stripe Checkout → { url } | { direct:true }
+// GET  ?action=session&b=&s=        → après retour de Stripe : finalise si payé (idempotent) → récap
+// POST webhook Stripe (Connect)     → événement re-lu chez Stripe (pas de secret de signature nécessaire) → finalise
+// POST {action:"gift", blogId, amount, buyer, email, to, toEmail, message, lang} → Checkout carte cadeau
+// GET  ?action=giftCheck&b=&code=   → solde d'une carte cadeau (public)
+// Propriétaire (token = session Supabase) : connect, connectStatus, noshow, refund, giftList
+const S = require("./_stripe.js");
+const crypto = require("crypto");
+const BASE_URL = (process.env.PUBLIC_BASE_URL || "https://pro-beaute.hospireclub.com").trim().replace(/\/+$/, "");
+
+function json(res, code, obj) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Cache-Control", "no-store");
+  res.status(code).json(obj);
+}
+async function sb(URL_, KEY, path, opts) {
+  opts = opts || {};
+  const r = await fetch(URL_ + "/rest/v1/" + path, { method: opts.method || "GET", headers: Object.assign({ apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }, opts.headers || {}), body: opts.body });
+  const t = await r.text(); let d = null; try { d = t ? JSON.parse(t) : null; } catch (e) { d = t; }
+  return { ok: r.ok, status: r.status, data: d };
+}
+function nkey(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim(); }
+function esc(s) { return String(s == null ? "" : s).replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; }); }
+function giftCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; const b = crypto.randomBytes(8); for (let i = 0; i < 8; i++) s += A[b[i] % A.length]; return s.slice(0, 4) + "-" + s.slice(4); }
+// appel interne de api/book.js (même processus, jamais par HTTP)
+async function bookCall(body, query) {
+  const book = require("./book.js");
+  const r = { code: 200, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(o) { this.body = o; return this; }, send(t) { this.body = t; return this; }, end() { return this; } };
+  await book({ method: body ? "POST" : "GET", query: query || {}, body: body || {}, headers: {} }, r);
+  return r;
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method === "OPTIONS") return json(res, 200, {});
+  const URL_ = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+  const KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
+  if (!URL_ || !KEY) return json(res, 500, { error: "Config Supabase manquante" });
+  const q = req.query || {};
+  let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } } b = b || {};
+  const action = String(q.action || b.action || (b.type && b.id ? "webhook" : "")).trim();
+
+  // ---------- Webhook Stripe (Connect) : on ne fait confiance qu'à l'événement relu chez Stripe ----------
+  if (action === "webhook") {
+    const id = String(b.id || ""), acct = String(b.account || "");
+    if (!/^evt_/.test(id) || !/^acct_/.test(acct)) return json(res, 200, { ignored: true });
+    const ev = await S.call("GET", "/v1/events/" + encodeURIComponent(id), null, { account: acct });
+    if (!ev.ok) return json(res, 200, { ignored: true });
+    const E = ev.data, obj = (E.data && E.data.object) || {};
+    if (E.type === "checkout.session.completed" || E.type === "checkout.session.async_payment_succeeded") {
+      const out = await finalize(URL_, KEY, acct, obj);
+      return json(res, 200, { ok: true, result: out });
+    }
+    if (E.type === "checkout.session.expired" || E.type === "checkout.session.async_payment_failed") {
+      const m = obj.metadata || {};
+      if (m.kind === "booking" && m.resa) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(m.resa) + "&blog_id=eq." + encodeURIComponent(m.blog) + "&status=eq.awaiting_payment", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", cancel_reason: "paiement non effectué" }) });
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 200, { ignored: true });
+  }
+
+  const blogId = String(q.b || q.blogId || b.blogId || "").trim();
+  if (!blogId) return json(res, 400, { error: "blogId requis" });
+  const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(blogId) + "&select=data");
+  const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
+  if (cfg.mode !== "beauty") return json(res, 404, { error: "Paiement en ligne non disponible" });
+  const ecR = await sb(URL_, KEY, "etab_config?blog_id=eq." + encodeURIComponent(blogId) + "&select=stripe_account,stripe_enabled");
+  const ec = (ecR.ok && Array.isArray(ecR.data) && ecR.data[0]) || {};
+  const ACCT = ec.stripe_account || "";
+  const ENABLED = !!(ACCT && ec.stripe_enabled && S.configured());
+  const PAY = Object.assign({ mode: "card", depositPct: 30, noShowPct: 10, hours: 24, terms: "" }, cfg.pay || {});
+  const brand = String(cfg.name || "").trim() || "L'institut";
+  const reqL = String(b.lang || q.lang || "").toLowerCase();
+  const lang = reqL === "en" ? "en" : (reqL === "fr" ? "fr" : (cfg.lang === "en" ? "en" : "fr"));
+  const L = lang === "en" ? {
+    deposit: "Deposit", full: "Payment", card: "Card guarantee", gift: "Gift card", noShow: "No-show fee", refund: "Refund",
+    payDeposit: function (p) { return p + "% deposit paid online, balance at the salon"; }, payFull: "Paid online", payCard: "Card registered as guarantee", payGift: "Paid with gift card",
+    giftSubj: "Your gift card", giftTo: "You've received a gift card"
+  } : {
+    deposit: "Acompte", full: "Paiement", card: "Carte en garantie", gift: "Carte cadeau", noShow: "Frais de non-présentation", refund: "Remboursement",
+    payDeposit: function (p) { return "Acompte de " + p + " % payé en ligne, solde au salon"; }, payFull: "Payé en ligne", payCard: "Carte enregistrée en garantie", payGift: "Payé avec une carte cadeau",
+    giftSubj: "Votre carte cadeau", giftTo: "Vous avez reçu une carte cadeau"
+  };
+
+  // ---------- Public ----------
+  if (action === "status" && req.method === "GET") {
+    return json(res, 200, { enabled: ENABLED, live: S.live(), pay: { mode: PAY.mode, depositPct: PAY.depositPct, noShowPct: PAY.noShowPct, hours: PAY.hours, terms: PAY.terms || "" }, giftAmounts: Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500] });
+  }
+
+  // carte + règle de paiement pour un panier
+  async function carteItems() {
+    const sc = await sb(URL_, KEY, "site_content?blog_id=eq." + encodeURIComponent(blogId) + "&select=data");
+    const d = (sc.data && sc.data[0] && sc.data[0].data) || {};
+    return Array.isArray(d.carte) ? d.carte : [];
+  }
+  function quoteFor(carte, names) {
+    const items = names.map(function (n) { const k = nkey(n); return carte.filter(function (d) { return d && nkey(d.name) === k; })[0] || { name: n, price: "" }; });
+    let total = 0, unknown = false, kind = "none";
+    items.forEach(function (d) { const c = S.cents(d.price); if (c == null) unknown = true; else total += c; });
+    const pays = items.map(function (d) { return d.pay || (d.promo ? "full" : PAY.mode); });
+    if (pays.indexOf("full") >= 0) kind = "full"; else if (pays.indexOf("deposit") >= 0) kind = "deposit"; else if (pays.indexOf("card") >= 0) kind = "card";
+    let due = 0;
+    if (kind === "full") due = total; else if (kind === "deposit") due = Math.round(total * (parseInt(PAY.depositPct, 10) || 30) / 100);
+    return { items: items.map(function (d) { return d.name; }), total: total, kind: kind, due: due, unknown: unknown, pct: parseInt(PAY.depositPct, 10) || 30 };
+  }
+  async function giftRow(code) {
+    if (!code) return null;
+    const g = await sb(URL_, KEY, "gift_cards?blog_id=eq." + encodeURIComponent(blogId) + "&code=eq." + encodeURIComponent(String(code).toUpperCase().replace(/\s+/g, "")) + "&select=*");
+    const x = g.ok && Array.isArray(g.data) && g.data[0];
+    if (!x || x.status !== "active") return null;
+    if (x.expires_at && new Date(x.expires_at).getTime() < Date.now()) return null;
+    return x;
+  }
+  function applyGift(qt, g) {
+    if (!g || !(g.balance > 0)) return Object.assign({}, qt, { giftUse: 0 });
+    const base = qt.kind === "card" ? qt.total : qt.due;
+    const use = Math.min(g.balance, base);
+    const out = Object.assign({}, qt, { giftUse: use, giftCode: g.code, giftBalance: g.balance });
+    if (qt.kind === "card") { if (use >= qt.total) { out.kind = "gift"; out.due = 0; } }
+    else { out.due = qt.due - use; if (out.due <= 0) { out.due = 0; out.kind = qt.kind === "deposit" ? "deposit" : "full"; out.giftOnly = true; } }
+    return out;
+  }
+  if (action === "giftCheck" && req.method === "GET") {
+    const g = await giftRow(q.code);
+    return json(res, 200, g ? { ok: true, balance: g.balance, amount: g.amount, expires: g.expires_at } : { ok: false });
+  }
+  if (action === "quote" && req.method === "POST") {
+    if (!ENABLED) return json(res, 200, { enabled: false, kind: "none", due: 0 });
+    const carte = await carteItems();
+    const qt = applyGift(quoteFor(carte, Array.isArray(b.items) ? b.items : []), await giftRow(b.gift));
+    return json(res, 200, Object.assign({ enabled: true, noShowPct: PAY.noShowPct, hours: PAY.hours }, qt));
+  }
+
+  if (action === "checkout" && req.method === "POST") {
+    if (!ENABLED) return json(res, 200, { direct: true });
+    const bk = b.booking || {};
+    const names = String(bk.service || "").split(" + ").map(function (s) { return s.trim(); }).filter(Boolean);
+    const carte = await carteItems();
+    const g = await giftRow(b.gift);
+    const qt = applyGift(quoteFor(carte, names), g);
+    if (qt.kind === "none" || qt.unknown) return json(res, 200, { direct: true });
+    if (!bk.terms) return json(res, 400, { error: lang === "en" ? "Please accept the booking conditions." : "Merci d'accepter les conditions de réservation." });
+    // 1) bloque la place
+    const hold = await bookCall(Object.assign({}, bk, { blogId: blogId, hold: true, lang: lang }));
+    if (hold.code !== 200 || !hold.body || !hold.body.ok) return json(res, hold.code || 409, hold.body || { error: "Créneau indisponible" });
+    const resaId = String(hold.body.id);
+    const giftSet = qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {};
+    // 2) tout couvert par la carte cadeau → confirmation immédiate, sans Stripe
+    if (qt.due === 0 && qt.giftUse) {
+      await sb(URL_, KEY, "gift_cards?id=eq." + encodeURIComponent(g.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ balance: g.balance - qt.giftUse, status: g.balance - qt.giftUse > 0 ? "active" : "used", updated_at: new Date().toISOString() }) });
+      const payLine = (qt.kind === "deposit" ? L.payDeposit(qt.pct) : L.payGift) + " · " + L.gift + " " + qt.giftCode;
+      const fin = await bookCall({ blogId: blogId, action: "paid", id: resaId, _secret: KEY, payLine: payLine, set: Object.assign({ pay_status: qt.kind === "deposit" ? "deposit" : "paid", pay_amount: qt.giftUse, pay_currency: "chf", paid_at: new Date().toISOString() }, giftSet) });
+      return json(res, 200, { ok: true, paid: true, id: resaId, staff: hold.body.staff, manage: (fin.body && fin.body.manage) || "", kind: qt.kind, giftUse: qt.giftUse });
+    }
+    // 3) Stripe Checkout sur le compte de l'institut
+    const back = BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(String(bk.brandName || brand)) + (lang === "en" ? "&lang=en" : "");
+    const meta = Object.assign({ kind: "booking", blog: blogId, resa: resaId, pay: qt.kind, lang: lang }, qt.giftUse ? { gift: qt.giftCode, giftUse: String(qt.giftUse) } : {});
+    const common = {
+      success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1&s={CHECKOUT_SESSION_ID}",
+      customer_email: String(bk.email || ""), metadata: meta, locale: lang === "en" ? "en" : "fr",
+      expires_at: Math.floor(Date.now() / 1000) + 30 * 60
+    };
+    let params;
+    if (qt.kind === "card") {
+      params = Object.assign({ mode: "setup", payment_method_types: ["card"], setup_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") } }, common);
+    } else {
+      const label = (qt.kind === "deposit" ? L.deposit + " " + qt.pct + " % · " : "") + names.join(" + ");
+      params = Object.assign({
+        mode: "payment", line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: qt.due, product_data: { name: label.slice(0, 120), description: (brand + " · " + new Date(hold.body.sUtc).toLocaleString(lang === "en" ? "en-GB" : "fr-CH", { timeZone: cfg.tz || "Europe/Zurich", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })).slice(0, 200) } } }],
+        payment_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") }
+      }, common);
+    }
+    const ss = await S.call("POST", "/v1/checkout/sessions", params, { account: ACCT, idem: "cs_" + resaId });
+    if (!ss.ok) {
+      await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId), { method: "DELETE" });
+      return json(res, 502, { error: S.errMsg(ss) });
+    }
+    await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(Object.assign({ stripe_session: ss.data.id, pay_due: qt.due, pay_kind: qt.kind }, giftSet)) });
+    return json(res, 200, { ok: true, url: ss.data.url, id: resaId, kind: qt.kind, due: qt.due });
+  }
+
+  if (action === "session" && req.method === "GET") {
+    const sid = String(q.s || ""); if (!/^cs_/.test(sid) || !ACCT) return json(res, 400, { error: "session invalide" });
+    const ss = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sid), null, { account: ACCT });
+    if (!ss.ok) return json(res, 404, { error: "session introuvable" });
+    const sess = ss.data, m = sess.metadata || {};
+    if (m.blog !== blogId) return json(res, 403, { error: "session invalide" });
+    const done = (sess.mode === "setup" && sess.status === "complete") || (sess.mode === "payment" && sess.payment_status === "paid");
+    if (!done) return json(res, 200, { ok: true, state: sess.status === "expired" ? "expired" : "pending", kind: m.kind });
+    const out = await finalize(URL_, KEY, ACCT, sess);
+    return json(res, 200, Object.assign({ ok: true, state: "paid", kind: m.kind }, out || {}));
+  }
+
+  if (action === "abandon" && req.method === "GET") {
+    const sid = String(q.s || ""); if (!/^cs_/.test(sid) || !ACCT) return json(res, 200, { ok: false });
+    const ss = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sid), null, { account: ACCT });
+    const sess = ss.ok ? ss.data : null, m = (sess && sess.metadata) || {};
+    if (!sess || m.blog !== blogId || sess.status !== "open") return json(res, 200, { ok: false });
+    await S.call("POST", "/v1/checkout/sessions/" + encodeURIComponent(sid) + "/expire", {}, { account: ACCT });
+    if (m.kind === "booking" && m.resa) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(m.resa) + "&blog_id=eq." + encodeURIComponent(blogId) + "&status=eq.awaiting_payment", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", cancel_reason: "paiement annulé" }) });
+    return json(res, 200, { ok: true });
+  }
+
+  if (action === "gift" && req.method === "POST") {
+    if (!ENABLED) return json(res, 400, { error: lang === "en" ? "Gift cards are not available online yet." : "Les cartes cadeaux ne sont pas encore disponibles en ligne." });
+    const amt = Math.round(parseFloat(b.amount) || 0) * 100;
+    const allowed = (Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500]).map(function (x) { return Math.round(x) * 100; });
+    if (allowed.indexOf(amt) < 0) return json(res, 400, { error: "Montant invalide" });
+    const email = String(b.email || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: lang === "en" ? "A valid email is required." : "Un e-mail valide est requis." });
+    const meta = { kind: "gift", blog: blogId, lang: lang, buyer: String(b.buyer || "").slice(0, 80), to: String(b.to || "").slice(0, 80), toEmail: String(b.toEmail || "").slice(0, 120), message: String(b.message || "").slice(0, 300) };
+    const back = BASE_URL + "/cadeau.html?b=" + encodeURIComponent(blogId) + (lang === "en" ? "&lang=en" : "");
+    const ss = await S.call("POST", "/v1/checkout/sessions", {
+      mode: "payment", customer_email: email, locale: lang === "en" ? "en" : "fr", metadata: meta,
+      line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: amt, product_data: { name: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand + " · " + S.chf(amt) } } }],
+      payment_intent_data: { metadata: meta, description: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand },
+      success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
+    }, { account: ACCT });
+    if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
+    return json(res, 200, { ok: true, url: ss.data.url });
+  }
+
+  // ---------- Propriétaire ----------
+  if (!b.token) return json(res, 401, { error: "Session requise" });
+  try {
+    const ur = await fetch(URL_ + "/auth/v1/user", { headers: { apikey: KEY, Authorization: "Bearer " + b.token } });
+    const u = await ur.json().catch(function () { return {}; });
+    if (!ur.ok) return json(res, 401, { error: "Session invalide" });
+    const meta = (u && u.user_metadata) || {};
+    if (meta.admin !== true && String(meta.blogId || "") !== blogId) return json(res, 403, { error: "Accès refusé pour cette marque" });
+    b._email = u.email || "";
+  } catch (e) { return json(res, 401, { error: "Auth invalide" }); }
+  if (!S.configured()) return json(res, 500, { error: "Stripe n'est pas configuré côté .HOSPIRE (STRIPE_SECRET_KEY)." });
+
+  async function saveEc(set) {
+    const r = await sb(URL_, KEY, "etab_config?on_conflict=blog_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(Object.assign({ blog_id: blogId, updated_at: new Date().toISOString() }, set)) });
+    return r.ok;
+  }
+  async function refreshAccount(acct) {
+    const a = await S.call("GET", "/v1/accounts/" + encodeURIComponent(acct));
+    if (!a.ok) return { ok: false, error: S.errMsg(a) };
+    const en = !!(a.data.charges_enabled && a.data.details_submitted);
+    await saveEc({ stripe_enabled: en });
+    return { ok: true, enabled: en, chargesEnabled: !!a.data.charges_enabled, detailsSubmitted: !!a.data.details_submitted, payoutsEnabled: !!a.data.payouts_enabled, email: a.data.email || "", live: S.live() };
+  }
+  if (action === "connect") {
+    let acct = ACCT;
+    if (!acct) {
+      const a = await S.call("POST", "/v1/accounts", { type: "standard", country: "CH", email: String(b.email || b._email || ""), business_profile: { name: brand }, metadata: { blog: blogId } });
+      if (!a.ok) return json(res, 502, { error: S.errMsg(a) });
+      acct = a.data.id; await saveEc({ stripe_account: acct, stripe_enabled: false });
+    }
+    const ret = BASE_URL + "/?stripe=done";
+    const lk = await S.call("POST", "/v1/account_links", { account: acct, type: "account_onboarding", refresh_url: BASE_URL + "/?stripe=retry", return_url: ret });
+    if (!lk.ok) return json(res, 502, { error: S.errMsg(lk) });
+    return json(res, 200, { ok: true, url: lk.data.url, account: acct });
+  }
+  if (action === "connectStatus") {
+    if (!ACCT) return json(res, 200, { ok: true, connected: false, live: S.live() });
+    const st = await refreshAccount(ACCT);
+    return json(res, 200, Object.assign({ connected: true, account: ACCT }, st));
+  }
+  if (action === "dashboard") {
+    return json(res, 200, { ok: true, url: "https://dashboard.stripe.com/" + (S.live() ? "" : "test/") + "dashboard" });
+  }
+  if (action === "noshow") {
+    if (!ACCT) return json(res, 400, { error: "Stripe non connecté" });
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0];
+    if (!x) return json(res, 404, { error: "Réservation introuvable" });
+    if (x.noshow_at) return json(res, 200, { ok: true, already: true, amount: x.noshow_amount });
+    const carte = await carteItems();
+    const qt = quoteFor(carte, String(x.service || "").split(" + "));
+    let amount = Math.round(parseFloat(b.amount) * 100) || 0;
+    if (!amount) amount = x.pay_status === "deposit" ? 0 : Math.round(qt.total * (parseInt(PAY.noShowPct, 10) || 10) / 100);
+    if (x.pay_status === "deposit" || x.pay_status === "paid") {
+      // l'acompte / le paiement est conservé : rien à encaisser
+      await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ noshow_at: new Date().toISOString(), noshow_amount: 0, status: "no_show" }) });
+      return json(res, 200, { ok: true, kept: x.pay_amount, amount: 0 });
+    }
+    if (!x.stripe_customer || !x.stripe_pm) return json(res, 400, { error: "Aucune carte enregistrée pour cette réservation." });
+    if (amount < 100) return json(res, 400, { error: "Montant trop faible" });
+    const pi = await S.call("POST", "/v1/payment_intents", { amount: amount, currency: "chf", customer: x.stripe_customer, payment_method: x.stripe_pm, off_session: true, confirm: true, description: brand + " · " + L.noShow + " · " + (x.service || ""), metadata: { kind: "noshow", blog: blogId, resa: String(x.id) } }, { account: ACCT, idem: "ns_" + x.id });
+    if (!pi.ok) return json(res, 402, { error: S.errMsg(pi) });
+    await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ noshow_at: new Date().toISOString(), noshow_amount: amount, noshow_pi: pi.data.id, status: "no_show" }) });
+    return json(res, 200, { ok: true, amount: amount, status: pi.data.status });
+  }
+  if (action === "refund") {
+    if (!ACCT) return json(res, 400, { error: "Stripe non connecté" });
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0];
+    if (!x) return json(res, 404, { error: "Réservation introuvable" });
+    const pi = x.stripe_pi || x.noshow_pi;
+    if (!pi) return json(res, 400, { error: "Aucun paiement Stripe sur cette réservation." });
+    const amt = Math.round(parseFloat(b.amount) * 100) || 0;
+    const rf = await S.call("POST", "/v1/refunds", Object.assign({ payment_intent: pi, metadata: { blog: blogId, resa: String(x.id) } }, amt ? { amount: amt } : {}), { account: ACCT });
+    if (!rf.ok) return json(res, 402, { error: S.errMsg(rf) });
+    await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ refund_amount: (x.refund_amount || 0) + rf.data.amount, refunded_at: new Date().toISOString() }) });
+    return json(res, 200, { ok: true, amount: rf.data.amount });
+  }
+  if (action === "giftList") {
+    const g = await sb(URL_, KEY, "gift_cards?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,amount,balance,status,buyer_name,buyer_email,to_name,to_email,expires_at,created_at&order=created_at.desc&limit=500");
+    return json(res, 200, { ok: true, cards: g.ok ? g.data : [] });
+  }
+  return json(res, 400, { error: "Action inconnue" });
+};
+
+// Finalisation (idempotente) d'une session Checkout payée / complétée
+async function finalize(URL_, KEY, acct, sess) {
+  const m = sess.metadata || {};
+  const lang = m.lang === "en" ? "en" : "fr";
+  if (m.kind === "booking") {
+    const resaR = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(m.resa) + "&blog_id=eq." + encodeURIComponent(m.blog) + "&select=id,status,paid_at,gift_code,gift_amount,service,staff_id");
+    const x = resaR.ok && Array.isArray(resaR.data) && resaR.data[0];
+    if (!x) return { error: "réservation introuvable" };
+    if (x.paid_at) return { already: true, id: x.id };
+    const pct = m.pay === "deposit" ? (sess.metadata.pct || "") : "";
+    let set, payLine;
+    if (sess.mode === "setup") {
+      let cust = sess.customer, pm = "";
+      const si = await S.call("GET", "/v1/setup_intents/" + encodeURIComponent(sess.setup_intent), null, { account: acct });
+      if (si.ok) { pm = si.data.payment_method || ""; cust = cust || si.data.customer || ""; }
+      set = { pay_status: "card", stripe_customer: cust || null, stripe_pm: pm || null, stripe_session: sess.id, paid_at: new Date().toISOString() };
+      payLine = lang === "en" ? "Card registered as guarantee" : "Carte enregistrée en garantie";
+    } else {
+      set = { pay_status: m.pay === "deposit" ? "deposit" : "paid", pay_amount: sess.amount_total, pay_currency: sess.currency, stripe_pi: sess.payment_intent, stripe_session: sess.id, paid_at: new Date().toISOString() };
+      payLine = (m.pay === "deposit" ? (lang === "en" ? "Deposit paid online: " : "Acompte payé en ligne : ") : (lang === "en" ? "Paid online: " : "Payé en ligne : ")) + S.chf(sess.amount_total) + (m.pay === "deposit" ? (lang === "en" ? " · balance at the salon" : " · solde au salon") : "");
+    }
+    if (m.gift && m.giftUse) {
+      const g = await sb(URL_, KEY, "gift_cards?blog_id=eq." + encodeURIComponent(m.blog) + "&code=eq." + encodeURIComponent(m.gift) + "&select=id,balance");
+      const gc = g.ok && Array.isArray(g.data) && g.data[0];
+      if (gc) { const nb = Math.max(0, gc.balance - parseInt(m.giftUse, 10)); await sb(URL_, KEY, "gift_cards?id=eq." + encodeURIComponent(gc.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ balance: nb, status: nb > 0 ? "active" : "used", updated_at: new Date().toISOString() }) }); }
+      payLine += " · " + (lang === "en" ? "gift card " : "carte cadeau ") + m.gift + " (" + S.chf(parseInt(m.giftUse, 10)) + ")";
+    }
+    const fin = await bookCall({ blogId: m.blog, action: "paid", id: x.id, _secret: KEY, payLine: payLine, set: set });
+    return { id: x.id, manage: (fin.body && fin.body.manage) || "", payLine: payLine };
+  }
+  if (m.kind === "gift") {
+    if (sess.payment_status !== "paid") return { pending: true };
+    const ex = await sb(URL_, KEY, "gift_cards?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,code,amount,balance");
+    if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, code: ex.data[0].code, amount: ex.data[0].amount };
+    let code = giftCode();
+    const row = { blog_id: m.blog, code: code, amount: sess.amount_total, balance: sess.amount_total, currency: sess.currency || "chf", status: "active", buyer_name: m.buyer || "", buyer_email: sess.customer_details && sess.customer_details.email || sess.customer_email || "", to_name: m.to || "", to_email: m.toEmail || "", message: m.message || "", lang: lang, stripe_session: sess.id, stripe_pi: sess.payment_intent || null, expires_at: new Date(Date.now() + 365 * 86400000).toISOString() };
+    let ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+    if (!ins.ok) { row.code = code = giftCode(); ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
+    if (!ins.ok) return { error: "carte non créée" };
+    const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
+    const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
+    await sendGiftEmails(Object.assign({}, row, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog }));
+    return { code: code, amount: sess.amount_total, toEmail: row.to_email };
+  }
+  return { ignored: true };
+}
+
+async function sendGiftEmails(g) {
+  const RK = (process.env.RESEND_API_KEY || "").trim(), FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
+  if (!RK) return false;
+  const en = g.lang === "en";
+  const amount = S.chf(g.amount), exp = new Date(g.expires_at).toLocaleDateString(en ? "en-GB" : "fr-CH", { day: "numeric", month: "long", year: "numeric" });
+  const book = BASE_URL + "/reserver.html?b=" + encodeURIComponent(g.blog) + "&v=beauty&name=" + encodeURIComponent(g.brand) + "&gift=" + encodeURIComponent(g.code) + (en ? "&lang=en" : "");
+  function card(title, intro) {
+    return '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#4A333A">' +
+      '<div style="background:#FCF5F3;border:1px solid #F4E4E8;border-radius:16px;padding:26px 28px;text-align:center">' +
+      '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#B295A0">' + esc(g.brand) + '</div>' +
+      '<div style="font-family:Georgia,serif;font-size:26px;margin:10px 0 4px">' + title + '</div>' +
+      '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:#B5567F;margin:10px 0">' + amount + '</div>' +
+      '<div style="font-size:13px;color:#8C857A">' + (en ? "Code" : "Code") + '</div>' +
+      '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed #E88FA8;border-radius:10px;padding:10px 14px;display:inline-block;margin:6px 0 14px">' + esc(g.code) + '</div>' +
+      (g.message ? '<p style="font-style:italic;font-size:15px;line-height:1.6;margin:8px 0 14px">« ' + esc(g.message) + ' »</p>' : '') +
+      '<p style="font-size:14px;line-height:1.6;margin:0 0 16px">' + intro + '</p>' +
+      '<a href="' + esc(book) + '" style="display:inline-block;background:#B5567F;color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + (en ? "Book with this gift card" : "Réserver avec cette carte") + '</a>' +
+      '<p style="font-size:12px;color:#8C857A;margin:16px 0 0">' + (en ? "Valid until " : "Valable jusqu'au ") + esc(exp) + (en ? " · usable in one or several visits, on all treatments." : " · utilisable en une ou plusieurs fois, sur tous les soins.") + '</p>' +
+      '</div></div>';
+  }
+  async function send(to, subject, html) {
+    try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(g.brand) + " <" + FROM + ">", to: [to], subject: subject, html: html, reply_to: g.replyTo || undefined }) }); return r.ok; } catch (e) { return false; }
+  }
+  let ok = false;
+  if (g.to_email) {
+    ok = await send(g.to_email, (en ? "A gift card from " : "Une carte cadeau de ") + (g.buyer_name || g.brand) + " 🎁", card(en ? (g.to_name ? "For " + esc(g.to_name) : "A gift for you") : (g.to_name ? "Pour " + esc(g.to_name) : "Un cadeau pour vous"), en ? "Enter this code when booking online, or show it at the salon." : "Indiquez ce code lors de votre réservation en ligne, ou présentez-le au salon."));
+    await send(g.buyer_email, (en ? "Your gift card has been sent to " : "Votre carte cadeau a été envoyée à ") + g.to_email, card(en ? "Gift card sent" : "Carte cadeau envoyée", (en ? "A copy for you. The card was emailed to " : "Une copie pour vous. La carte a été envoyée à ") + esc(g.to_email) + "."));
+  } else {
+    ok = await send(g.buyer_email, (en ? "Your gift card " : "Votre carte cadeau ") + g.brand + " 🎁", card(en ? "Gift card" : "Carte cadeau", en ? "Offer this code, or use it yourself when booking online or at the salon." : "Offrez ce code, ou utilisez-le vous-même lors d'une réservation en ligne ou au salon."));
+  }
+  return ok;
+}
