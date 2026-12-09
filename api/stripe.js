@@ -218,7 +218,7 @@ module.exports = async function handler(req, res) {
       mode: "payment", customer_email: email, locale: lang === "en" ? "en" : "fr", metadata: meta,
       line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: amt, product_data: { name: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand + " · " + S.chf(amt) } } }],
       payment_intent_data: { metadata: meta, description: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand },
-      success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
+      success_url: back + "&paid=1&e=" + encodeURIComponent(email) + "&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
     }, { account: ACCT });
     if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
     return json(res, 200, { ok: true, url: ss.data.url });
