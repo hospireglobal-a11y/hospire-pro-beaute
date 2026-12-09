@@ -24,6 +24,11 @@
   input[type=date]::-webkit-date-and-time-value{text-align:left}
   input:focus,select:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(196,162,101,.15)}
   .row{display:flex;gap:12px}.row>div{flex:1;min-width:0}
+  .paySum{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.6;margin:0 0 12px}
+  .paySum b{font-family:'Fraunces',Georgia,serif;font-size:18px}
+  .paySum .k{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .giftRow{display:flex;gap:8px;margin:0 0 12px}.giftRow input{flex:1;min-width:0}
+  .payNote{font-size:12px;color:var(--muted);margin-top:4px}
   .field{margin-bottom:14px}
   .btn{border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;transition:.2s;width:100%}
   .btn.gold{background:linear-gradient(135deg,#D8B877,#B5904E);color:#1A1510}
@@ -183,12 +188,20 @@
     <div class="field"><label>Message (optionnel)</label><textarea id="f_notes" rows="2" placeholder="Occasion, chaise bébé…"></textarea></div>
     <label class="consent"><input type="checkbox" id="f_consent"><span>J'accepte que mes données soient utilisées pour gérer ma réservation, conformément à la politique de confidentialité de l'établissement.</span></label>
     <label class="consent"><input type="checkbox" id="f_mkt" checked><span>Je souhaite recevoir par email les offres et actualités de l'institut (désinscription en un clic).</span></label>
+    <div id="payBox" class="hide">
+      <div class="paySum" id="paySum"></div>
+      <div class="giftRow"><input id="f_gift" placeholder="Code carte cadeau (optionnel)" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn ghost" id="giftApply" style="width:auto;padding:12px 16px">Appliquer</button></div>
+      <div id="giftMsg" style="font-size:12.5px;margin:-6px 0 10px;display:none"></div>
+      <label class="consent"><input type="checkbox" id="f_terms"><span id="termsTxt">J'accepte les conditions de réservation.</span></label>
+    </div>
     <div class="err hide" id="err2"></div>
     <div class="row">
       <button class="btn ghost" style="flex:0 0 40%" id="back2">← Retour</button>
       <button class="btn gold" id="submit">Réserver</button>
     </div>
+    <a id="payGo" class="btn gold hide" target="_top" style="display:none;text-decoration:none;text-align:center;margin-top:10px">Payer →</a>
   </div>
+  <div class="card hide" id="payWait"><div class="ok"><div class="disp" style="font-size:20px;font-weight:600;margin-bottom:6px" id="pwTitle">Vérification du paiement…</div><div id="pwTxt" style="color:var(--muted);font-size:14px;line-height:1.7"></div></div></div>
 
   <!-- ÉTAPE 3 : confirmation -->
   <div class="card hide" id="step3">
@@ -395,8 +408,82 @@ $('toStep2').onclick=function(){
     $('recap').innerHTML='<b>'+NAME+'</b><br>'+dstr+' · '+sel.time+'<br>'+sel.party+' personne'+(sel.party>1?'s':'');
   }
   $('step1').classList.add('hide');$('step2').classList.remove('hide');window.scrollTo(0,0);
+  if(BEAUTY)payQuote();
 };
 $('back2').onclick=function(){$('step2').classList.add('hide');$('step1').classList.remove('hide');};
+
+/* ===== Paiement en ligne (Stripe, beauté) ===== */
+var PAYCFG={enabled:false},QUOTE=null,GIFT='';
+function chfTxt(c){return (c/100).toLocaleString(LANG==='en'?'en-GB':'fr-CH',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+' CHF';}
+function payT(k){var fr={full:'Paiement en ligne',deposit:'Acompte',card:'Carte en garantie',gift:'Carte cadeau',total:'Total',due:'À payer maintenant',rest:'Reste à régler au salon',none:'Aucun paiement maintenant',
+  cardTxt:'Aucun débit aujourd’hui. Ta carte est enregistrée en garantie : en cas d’absence ou d’annulation à moins de {h} h, {p} % du montant est prélevé.',
+  depTxt:'Acompte de {p} % payé maintenant, non remboursable en cas d’absence ou d’annulation à moins de {h} h. Solde au salon.',
+  fullTxt:'Offre payée en ligne. Annulation gratuite jusqu’à {h} h avant.',
+  terms:'J’accepte les conditions de réservation : annulation gratuite jusqu’à {h} h avant ; passé ce délai ou en cas d’absence, {p} % du prix (ou l’acompte) est dû.',
+  pay:'Payer {a}',save:'Enregistrer ma carte',apply:'Appliquer',giftOk:'Carte cadeau appliquée : {a} de solde.',giftNo:'Code inconnu ou carte épuisée.',giftUse:'Carte cadeau',
+  go:'Continuer vers le paiement sécurisé →',wait:'Vérification du paiement…',ok:'Paiement reçu',cardOk:'Carte enregistrée',pend:'Paiement en cours de validation… cette page se mettra à jour.',exp:'Le délai de paiement est dépassé : la place a été libérée. Tu peux refaire une réservation.',canc:'Paiement annulé : ta place a été libérée.',again:'Nouvelle réservation'};
+  var en={full:'Online payment',deposit:'Deposit',card:'Card guarantee',gift:'Gift card',total:'Total',due:'To pay now',rest:'Balance at the salon',none:'Nothing to pay now',
+  cardTxt:'No charge today. Your card is kept as a guarantee: if you don’t show up or cancel less than {h} h before, {p} % of the amount is charged.',
+  depTxt:'{p} % deposit paid now, non-refundable in case of no-show or cancellation less than {h} h before. Balance at the salon.',
+  fullTxt:'Offer paid online. Free cancellation up to {h} h before.',
+  terms:'I accept the booking conditions: free cancellation up to {h} h before; after that or in case of no-show, {p} % of the price (or the deposit) is due.',
+  pay:'Pay {a}',save:'Register my card',apply:'Apply',giftOk:'Gift card applied: {a} balance.',giftNo:'Unknown code or empty card.',giftUse:'Gift card',
+  go:'Continue to secure payment →',wait:'Checking your payment…',ok:'Payment received',cardOk:'Card registered',pend:'Payment being validated… this page will update.',exp:'The payment window has expired: the slot was released. You can book again.',canc:'Payment cancelled: your slot was released.',again:'New booking'};
+  return (LANG==='en'?en:fr)[k]||k;}
+function fmtP(t){return t.replace('{h}',PAYCFG.pay?PAYCFG.pay.hours:24).replace('{p}',QUOTE&&QUOTE.kind==='deposit'?QUOTE.pct:(PAYCFG.pay?PAYCFG.pay.noShowPct:10));}
+async function payInit(){
+  if(!BEAUTY)return;
+  try{var r=await fetch('/api/stripe?action=status&b='+encodeURIComponent(BLOG));PAYCFG=await r.json();}catch(e){PAYCFG={enabled:false};}
+  var g=QS.get('gift');if(g){$('f_gift').value=g;GIFT=g;}
+}
+async function payQuote(){
+  var box=$('payBox');if(!BEAUTY||!PAYCFG.enabled){box.classList.add('hide');QUOTE=null;return;}
+  var names=BASKET.map(itemByIdx).filter(Boolean).map(function(x){return x.name;});
+  try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote',blogId:BLOG,items:names,gift:GIFT||undefined,lang:LANG})});QUOTE=await r.json();}catch(e){QUOTE=null;}
+  if(!QUOTE||!QUOTE.enabled||QUOTE.kind==='none'||QUOTE.unknown){box.classList.add('hide');QUOTE=null;$('submit').textContent=trS('Confirmer');return;}
+  var h='<div class="k">'+payT(QUOTE.kind)+'</div>';
+  if(QUOTE.kind==='card')h+='<div>'+payT('total')+' : <b>'+chfTxt(QUOTE.total)+'</b></div><div class="payNote">'+fmtP(payT('cardTxt'))+'</div>';
+  else{h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div>';
+    if(QUOTE.giftUse)h+='<div>'+payT('giftUse')+' '+hpEsc(QUOTE.giftCode)+' : −'+chfTxt(QUOTE.giftUse)+'</div>';
+    h+='<div>'+payT('due')+' : <b>'+chfTxt(QUOTE.due)+'</b></div>';
+    if(QUOTE.kind==='deposit')h+='<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-QUOTE.due-(QUOTE.giftUse||0)))+'</div>';
+    h+='<div class="payNote">'+fmtP(payT(QUOTE.kind==='deposit'?'depTxt':'fullTxt'))+'</div>';}
+  $('paySum').innerHTML=h;$('termsTxt').textContent=fmtP(payT('terms'));
+  $('submit').textContent=QUOTE.due>0?payT('pay').replace('{a}',chfTxt(QUOTE.due)):(QUOTE.kind==='card'?payT('save'):trS('Confirmer'));
+  box.classList.remove('hide');
+}
+$('giftApply').onclick=async function(){
+  var code=$('f_gift').value.trim().toUpperCase(),m=$('giftMsg');GIFT='';
+  if(!code){m.style.display='none';await payQuote();return;}
+  try{var r=await fetch('/api/stripe?action=giftCheck&b='+encodeURIComponent(BLOG)+'&code='+encodeURIComponent(code));var j=await r.json();
+    if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance));}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
+  }catch(e){m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
+  m.style.display='block';await payQuote();
+};
+function inFrame(){try{return window.parent!==window;}catch(e){return true;}}
+function showPaid(j,email){
+  var t3=document.querySelector('#step3 .disp');if(t3)t3.textContent=trS('Rendez-vous confirmé');
+  $('okRecap').innerHTML=(j.payLine?hpEsc(j.payLine)+'<br>':'')+NAME;
+  $('okEmail').textContent=(LANG==='en'?'A confirmation email has been sent':'Un email de confirmation a été envoyé')+(email?' → '+email:'')+'.';
+  if(j.manage){var ml=document.createElement('a');ml.href=j.manage+((LANG==='en'&&j.manage.indexOf('lang=')<0)?'&lang=en':'');ml.className='btn ghost';ml.style.cssText='display:block;margin-top:14px;text-decoration:none;text-align:center';ml.textContent=trS('Gérer mon rendez-vous');$('okEmail').parentNode.appendChild(ml);}
+  ['step1','step2','payWait','catalog','bSteps','basket'].forEach(function(id){var e=$(id);if(e)e.classList.add('hide');});
+  $('step3').classList.remove('hide');window.scrollTo(0,0);
+}
+async function payReturn(){
+  var sid=QS.get('s');if(!sid)return false;
+  ['catalog','bSteps','step1'].forEach(function(id){var e=$(id);if(e)e.classList.add('hide');});
+  var w=$('payWait');w.classList.remove('hide');
+  if(QS.get('cancelled')){$('pwTitle').textContent=payT('canc');$('pwTxt').innerHTML='<button class="btn ghost" style="margin-top:14px;width:auto;padding:12px 24px" onclick="location.href=location.pathname+\'?\'+location.search.replace(/[&?](cancelled|s|paid)=[^&]*/g,\'\').replace(/^&/,\'\')">'+payT('again')+'</button>';
+    try{await fetch('/api/stripe?action=abandon&b='+encodeURIComponent(BLOG)+'&s='+encodeURIComponent(sid));}catch(e){}return true;}
+  $('pwTitle').textContent=payT('wait');
+  for(var i=0;i<8;i++){
+    try{var r=await fetch('/api/stripe?action=session&b='+encodeURIComponent(BLOG)+'&s='+encodeURIComponent(sid));var j=await r.json();}catch(e){j={}}
+    if(j&&j.state==='paid'){showPaid(j,'');return true;}
+    if(j&&j.state==='expired'){$('pwTitle').textContent=payT('exp');return true;}
+    $('pwTxt').textContent=payT('pend');await new Promise(function(r){setTimeout(r,2500);});
+  }
+  return true;
+}
 
 $('submit').onclick=async function(){
   var err=$('err2');err.classList.add('hide');
@@ -405,9 +492,22 @@ $('submit').onclick=async function(){
   if(!name){return fail("Indique ton nom.");}
   if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){$('f_email').focus();return fail("Indique un email valide : c'est là que tu recevras ta confirmation.");}
   if(!$('f_consent').checked){return fail("Merci d'accepter l'utilisation de tes données.");}
+  if(BEAUTY&&QUOTE&&!$('f_terms').checked){return fail(LANG==='en'?'Please accept the booking conditions.':"Merci d'accepter les conditions de réservation.");}
   var btn=$('submit');btn.disabled=true;btn.textContent='Réservation…';
   try{
     var mkt=!!($('f_mkt')&&$('f_mkt').checked);
+    if(BEAUTY&&QUOTE){
+      var bk={date:sel.date,time:sel.time,dur:sel.dur,service:sel.service,staffId:sel.staffId,name:name,phone:phone,email:email,notes:[allergens,notes].filter(Boolean).join(' · '),consent:true,marketing:mkt,brandName:NAME,replyTo:REPLYTO,terms:true};
+      var pr=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'checkout',blogId:BLOG,booking:bk,gift:GIFT||undefined,lang:LANG})});
+      var pj=await pr.json();
+      if(!pr.ok){btn.disabled=false;btn.textContent=QUOTE.due>0?payT('pay').replace('{a}',chfTxt(QUOTE.due)):payT('save');return fail(pj.error||"Impossible d'enregistrer. Réessaie.");}
+      if(pj.paid){showPaid(Object.assign({payLine:(LANG==='en'?'Paid with gift card':'Payé avec la carte cadeau')+' '+GIFT},pj),email);if(window.bDone)window.bDone();return;}
+      if(pj.url){
+        if(inFrame()){var a=$('payGo');a.href=pj.url;a.textContent=payT('go');a.style.display='block';a.classList.remove('hide');btn.style.display='none';return;}
+        location.href=pj.url;return;
+      }
+      // direct:true → pas de paiement requis, réservation classique
+    }
     var payload=BEAUTY?{
       blogId:BLOG,date:sel.date,time:sel.time,dur:sel.dur,service:sel.service,staffId:sel.staffId,
       name:name,phone:phone,email:email,notes:[allergens,notes].filter(Boolean).join(' · '),consent:true,marketing:mkt,
@@ -563,12 +663,13 @@ async function initBeauty(){
     var carte=((j&&j.carte)||[]).filter(function(d){return d&&d.name&&parseInt(d.dur,10)>0&&!d.off;});
     if(!carte.length){$('cList').innerHTML='';$('cEmpty').textContent="Prise de rendez-vous bientôt disponible.";$('cEmpty').classList.remove('hide');return;}
     CAT.icons=(j&&j.catIcons)||{};CAT.def=hpDefCur(carte);
+    await payInit();if(await payReturn())return;
     if(j&&j.theme&&j.theme.accent)applyTheme(j.theme);
     var gmap={};CAT.groups=[];CAT.items=[];
     carte.forEach(function(d,i){
       var gname=d.menu||'Prestations',k=hpNorm(gname);
       if(!gmap[k]){gmap[k]={key:'g'+CAT.groups.length,name:gname,items:[],color:HP_COLORS[CAT.groups.length%HP_COLORS.length],icon:hpCatIcon(gname,CAT.icons)};CAT.groups.push(gmap[k]);}
-      var it={i:i,name:d.name,dur:parseInt(d.dur,10),price:d.price||'',desc:d.desc||'',pop:!!d.pop,nw:!!d.nouveau,g:gmap[k],
+      var it={i:i,name:d.name,dur:parseInt(d.dur,10),price:d.price||'',desc:d.desc||'',pop:!!d.pop,nw:!!d.nouveau,g:gmap[k],promo:d.promo||'',pay:d.pay||'',
         staff:(Array.isArray(d.staff)&&d.staff.length)?d.staff.map(String):null,duo:parseInt(d.nstaff,10)>1,excl:!!(d.room||parseInt(d.nstaff,10)>1||d.noStaff)};
       CAT.items.push(it);gmap[k].items.push(it);
     });
@@ -612,7 +713,7 @@ function svcHtml(it,showCat){
   return '<div class="svc'+(on?' on':'')+(full?' dis':'')+'" data-i="'+it.i+'" role="button" tabindex="0" aria-pressed="'+on+'">'+
     '<div class="sv-main">'+(showCat?'<div class="sv-cat">'+hpEsc(it.g.name)+'</div>':'')+
     '<div class="sv-name">'+hpEsc(it.name)+(it.pop?'<span class="badge pop">★ Populaire</span>':'')+(it.nw?'<span class="badge new">Nouveau</span>':'')+(it.duo?'<span class="badge duo">Duo</span>':'')+'</div>'+
-    '<div class="sv-meta"><span class="du">'+CLOCK+hpDur(it.dur)+'</span>'+(pr?'<span>·</span><b>'+hpEsc(pr)+'</b>':'')+'</div>'+
+    '<div class="sv-meta"><span class="du">'+CLOCK+hpDur(it.dur)+'</span>'+(pr?'<span>·</span>'+(it.promo?'<s style="color:var(--muted);font-weight:400">'+hpEsc(hpPrice(it.promo,CAT.def))+'</s> ':'')+'<b'+(it.promo?' style="color:var(--rouge)"':'')+'>'+hpEsc(pr)+'</b>':'')+'</div>'+
     (it.desc?'<div class="sv-desc">'+hpEsc(it.desc)+'</div>':'')+
     '</div><span class="sv-add" aria-hidden="true">'+(on?'✓':'+')+'</span></div>';
 }
@@ -716,7 +817,7 @@ var I18N={
 "J'accepte que mes données soient utilisées pour gérer ma réservation, conformément à la politique de confidentialité de l'établissement.":"I agree that my data may be used to manage my booking, in line with the venue's privacy policy.",
 "Je souhaite recevoir par email les offres et actualités de l'institut (désinscription en un clic).":"I'd like to receive offers and news from the spa by email (one-click unsubscribe).",
 '← Retour':'← Back','Confirmer':'Confirm','Réservation…':'Booking…','Rendez-vous confirmé':'Appointment confirmed','Tes prestations':'Your services','Modifier':'Edit',
-'Gérer mon rendez-vous':'Manage my appointment','Populaires':'Popular','★ Populaire':'★ Popular','Nouveau':'New','Duo':'Duo','Se réserve seul':'Booked on its own',
+'Gérer mon rendez-vous':'Manage my appointment','Code carte cadeau (optionnel)':'Gift card code (optional)','Appliquer':'Apply',"J'accepte les conditions de réservation.":'I accept the booking conditions.','Vérification du paiement…':'Checking your payment…','Payer →':'Pay →','Populaires':'Popular','★ Populaire':'★ Popular','Nouveau':'New','Duo':'Duo','Se réserve seul':'Booked on its own',
 'Chargement des prestations…':'Loading services…','Recherche…':'Searching…','Fermé ce jour — choisis une autre date.':'Closed on this day — please pick another date.',
 'Complet ce jour — essaie une autre date.':'Fully booked on this day — try another date.','Pas de rendez-vous en ligne ce jour — choisis une autre date 🌸':'No online booking on this day — please pick another date 🌸',
 'Prise de rendez-vous bientôt disponible.':'Online booking coming soon.','Erreur de chargement. Réessaie.':'Loading error. Please try again.',

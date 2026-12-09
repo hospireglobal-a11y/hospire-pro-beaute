@@ -1296,6 +1296,31 @@
     <button class="btn ghost sm" style="margin-top:10px" onclick="enablePush()" id="cf_pushBtn">🔔 Activer les notifications sur cet appareil</button>
     <div id="cf_pushRes" style="font-size:12px;margin-top:6px"></div>
   </div>
+  <div id="cf_payBox" style="display:none;margin:2px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px">
+    <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px">Paiements en ligne</div>
+    <div id="cf_stripeSt" style="font-size:13px;line-height:1.55;margin-bottom:10px">—</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn gold sm" id="cf_stripeBtn" onclick="stripeConnect()">Connecter mon compte Stripe</button>
+      <a class="btn ghost sm" id="cf_stripeDash" href="https://dashboard.stripe.com/" target="_blank" rel="noopener" style="text-decoration:none;display:none">Ouvrir mon tableau de bord Stripe</a>
+      <button class="btn ghost sm" onclick="stripeStatus(true)">↻ Vérifier</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:12px">L'argent arrive directement sur ton compte Stripe (cartes, Apple Pay, Google Pay, TWINT). Tu y gères toi-même virements, remboursements et factures. Les frais Stripe sont prélevés par Stripe sur ton compte.</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:150px"><label>Par défaut, à la réservation</label><select id="cf_payMode"><option value="card">Carte en garantie (sans débit)</option><option value="none">Aucun paiement en ligne</option></select></div>
+      <div class="field" style="flex:1;min-width:120px"><label>No-show / annulation tardive</label><select id="cf_payNoShow"><option value="10">10 % du prix</option><option value="20">20 %</option><option value="30">30 %</option><option value="50">50 %</option><option value="100">100 %</option></select></div>
+      <div class="field" style="flex:1;min-width:120px"><label>Acompte (soins « acompte »)</label><select id="cf_payDep"><option value="20">20 %</option><option value="30">30 %</option><option value="50">50 %</option><option value="100">100 %</option></select></div>
+      <div class="field" style="flex:1;min-width:120px"><label>Délai gratuit</label><select id="cf_payHours"><option value="24">24 h avant</option><option value="48">48 h avant</option><option value="72">72 h avant</option></select></div>
+    </div>
+    <div class="field"><label>Cartes cadeaux : montants proposés (CHF)</label><input id="cf_giftAmts" placeholder="50, 100, 200, 300, 500"></div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5">Par soin, tu peux choisir « acompte », « paiement complet » (offres) ou « aucun » dans Mes prestations → Réglages. Ces réglages s'enregistrent avec le bouton Enregistrer ci-dessous.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center">
+      <input id="cf_giftLink" readonly style="flex:1;min-width:200px;font-size:12.5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted)">
+      <button class="btn ghost sm" onclick="giftLinkCopy()">Copier le lien cartes cadeaux</button>
+      <button class="btn ghost sm" onclick="giftList()">Cartes vendues</button>
+    </div>
+    <div id="cf_giftList" style="margin-top:10px"></div>
+    <div id="cf_payRes" style="font-size:12px;margin-top:6px"></div>
+  </div>
   <div id="cf_equipeBox" style="display:none;margin:2px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px">
     <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:8px">Écran Équipe</div>
     <div style="font-size:13px;color:var(--muted);line-height:1.55;margin-bottom:10px">Un lien privé pour ton équipe : les rendez-vous du jour en direct (heure, soin, praticienne, salle, cliente, paiement, notes), sans accès à l'app. À ouvrir sur la tablette de l'accueil ou sur leur téléphone.</div>
@@ -1662,6 +1687,30 @@ window.loadEspace=async function(bid){
     els.forEach(function(el){if(el){el.setAttribute('href',u);el.style.display='';}});
   }catch(e){}
 };
+/* Paiements en ligne : Stripe Connect (compte de l'institut). Le serveur (api/stripe.js) vérifie la session du propriétaire. */
+async function _stripeApi(body){var tok=await adminToken();if(!tok)return {error:'Session expirée'};try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token:tok,blogId:String(window.currentBlog||'')},body))});return await r.json();}catch(e){return {error:String(e)};}}
+window.stripeStatus=async function(loud){var st=document.getElementById('cf_stripeSt'),btn=document.getElementById('cf_stripeBtn'),dash=document.getElementById('cf_stripeDash');if(!st)return;
+  if(loud)st.textContent='Vérification…';
+  var j=await _stripeApi({action:'connectStatus'});
+  if(j.error){st.innerHTML='<span style="color:var(--rouge)">'+_esc(j.error)+'</span>';btn.style.display='';btn.textContent='Connecter mon compte Stripe';return;}
+  window.__stripeLive=!!j.live;dash.href='https://dashboard.stripe.com/'+(j.live?'':'test/')+'dashboard';
+  if(!j.connected){st.innerHTML='<b>Non connecté.</b> Crée ou connecte ton compte Stripe en 5 minutes (nom de l\'institut, IBAN, pièce d\'identité).'+(j.live?'':' <span style="color:var(--muted)">Mode test.</span>');btn.style.display='';btn.textContent='Connecter mon compte Stripe';dash.style.display='none';return;}
+  if(j.enabled){st.innerHTML='<b style="color:var(--vert)">✓ Stripe connecté — paiements activés.</b>'+(j.email?' <span style="color:var(--muted)">'+_esc(j.email)+'</span>':'')+(j.live?'':' <span style="color:var(--muted)">(mode test)</span>');btn.style.display='none';dash.style.display='';}
+  else{st.innerHTML='<b style="color:#7a5f22">Compte créé, inscription à terminer</b> — Stripe a besoin de quelques informations avant d\'activer les paiements.';btn.style.display='';btn.textContent='Reprendre l\'inscription Stripe';dash.style.display='';}
+};
+window.stripeConnect=async function(){var btn=document.getElementById('cf_stripeBtn');btn.disabled=true;btn.textContent='Ouverture de Stripe…';
+  var j=await _stripeApi({action:'connect',lang:(window.__lang||'fr')});btn.disabled=false;
+  if(j.error||!j.url){btn.textContent='Connecter mon compte Stripe';var r=document.getElementById('cf_payRes');r.style.color='var(--rouge)';r.textContent=j.error||'Impossible pour le moment.';return;}
+  location.href=j.url;
+};
+window.giftLinkCopy=function(){var i=document.getElementById('cf_giftLink');i.select();try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand('copy');}var r=document.getElementById('cf_payRes');r.style.color='var(--vert)';r.textContent='✓ Lien copié — à mettre sur ton site, Instagram ou en story.';};
+window.giftList=async function(){var box=document.getElementById('cf_giftList');box.innerHTML='<span style="font-size:12px;color:var(--muted)">Chargement…</span>';var j=await _stripeApi({action:'giftList'});
+  if(j.error){box.innerHTML='<span style="font-size:12px;color:var(--rouge)">'+_esc(j.error)+'</span>';return;}
+  var L=j.cards||[];if(!L.length){box.innerHTML='<span style="font-size:12px;color:var(--muted)">Aucune carte cadeau vendue pour l\'instant.</span>';return;}
+  var chf=function(c){return (c/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};
+  box.innerHTML='<div style="font-size:12.5px;line-height:1.7;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px">'+L.map(function(g){var stt=g.status==='used'?'<span style="color:var(--muted)">épuisée</span>':g.status==='void'?'<span style="color:var(--rouge)">annulée</span>':'<span style="color:var(--vert)">solde '+chf(g.balance)+'</span>';return '<div style="display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)"><span><b style="font-family:ui-monospace,monospace">'+_esc(g.code)+'</b> · '+chf(g.amount)+' · '+_esc(g.buyer_name||g.buyer_email||'')+(g.to_email?' → '+_esc(g.to_name||g.to_email):'')+'</span><span>'+stt+' · '+new Date(g.created_at).toLocaleDateString('fr-CH')+'</span></div>';}).join('')+'</div>';
+};
+(function(){var qp=new URLSearchParams(location.search);if(qp.get('stripe')){window.addEventListener('load',function(){setTimeout(async function(){try{var j=await _stripeApi({action:'connectStatus'});var m=qp.get('stripe')==='done'&&j.enabled?'✓ Stripe connecté : tes clientes peuvent payer en ligne.':'Inscription Stripe à terminer : ouvre ⚙ Configuration des réservations → Paiements en ligne.';if(window.hpToast)hpToast(m);else alert(m);}catch(e){}history.replaceState(null,'',location.pathname);},1500);});}})();
 /* Écran Équipe : jeton dans etab_config.equipe_token, créé/régénéré par la RPC equipe_token_set (propriétaire ou admin). */
 function _equipeUrl(tok){return location.origin+'/equipe.html?b='+encodeURIComponent(window.currentBlog||'')+'&t='+encodeURIComponent(tok);}
 function _equipePaint(tok){var on=document.getElementById('cf_eqOn'),off=document.getElementById('cf_eqOff');if(!on)return;on.style.display=tok?'':'none';off.style.display=tok?'none':'';if(tok){document.getElementById('cf_eqLink').value=_equipeUrl(tok);document.getElementById('cf_eqOpen').href=_equipeUrl(tok);}}
@@ -3068,6 +3117,7 @@ function _resaEv(x){
   var full=(!beauty&&+x.covers>=8)?' full':'';var st='',badge='',suffix='';
   if(x.status==='cancelled'){st='opacity:.45;text-decoration:line-through';}
   else if(x.status==='pending'){st=';background:rgba(196,162,101,.22);border:1px solid var(--gold,#C4A265);color:#7a5f22';badge='⏳ ';suffix=' · à confirmer';}
+  else if(x.status==='awaiting_payment'){st=';opacity:.6;border:1px dashed var(--muted,#8C857A);color:#6b655c';badge='💳 ';suffix=' · paiement en attente';}
   else if(x.status==='arrived'){st=';background:rgba(46,158,107,.16);border:1px solid var(--vert,#2E9E6B);border-left-width:3px;color:#1c6b47';badge='✓ ';suffix=beauty?' · arrivée':' · arrivé';}
   else if(x.status==='no_show'){st=';opacity:.5;text-decoration:line-through;color:#6b655c';badge='🚫 ';suffix=' · no-show';}
   else if(_resaLate(x)){st=';background:rgba(201,86,79,.14);border:1px solid var(--rouge,#C9564F);border-left-width:3px;color:#a23c36';badge='⏰ ';suffix=' · en retard';}
@@ -3223,7 +3273,7 @@ window.openResaReal=function(id){
   if(x.phone)h+='<br>📞 '+_esc(x.phone);
   if(x.email)h+='<br>✉️ '+_esc(x.email);
   var late=_resaLate(x);
-  var stLabel={pending:'⏳ En attente de confirmation',confirmed:(late?'⏰ En retard':'Confirmée'),arrived:'✓ Arrivé',cancelled:'Annulée',no_show:'🚫 No-show'}[x.status]||'—';
+  var stLabel={pending:'⏳ En attente de confirmation',awaiting_payment:'💳 En attente de paiement',confirmed:(late?'⏰ En retard':'Confirmée'),arrived:'✓ Arrivé',cancelled:'Annulée',no_show:'🚫 No-show'}[x.status]||'—';
   if(!beauty){
     var tname=_tableName(x.table_id);
     h+='<br>🍽️ Table : <b>'+(tname?_esc(tname):'non assignée')+'</b> <a onclick="resaTablePicker()" style="cursor:pointer;color:var(--gold,#C4A265);font-weight:600;font-size:13px">— '+(tname?'changer':'assigner')+'</a>';
@@ -3234,6 +3284,14 @@ window.openResaReal=function(id){
     if(x.prev_date_time)h+='<br>↻ <b>Déplacé par la cliente</b>'+(x.client_action==='moved'&&x.client_action_at?' le '+_fd(x.client_action_at):'')+' (avant : '+_fd(x.prev_date_time)+')';
     if(x.client_confirmed_at)h+='<br>👍 <b>Venue confirmée</b> par la cliente le '+_fd(x.client_confirmed_at);
   }
+  if(beauty&&(x.pay_status||x.status==='awaiting_payment')){var _c=function(c){return ((c||0)/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};var pl='';
+    if(x.status==='awaiting_payment')pl='⏳ En attente de paiement en ligne (place bloquée 30 min)';
+    else if(x.pay_status==='paid')pl='✓ <b>Payé en ligne</b> '+_c(x.pay_amount)+(x.gift_amount?' (dont carte cadeau '+_c(x.gift_amount)+')':'');
+    else if(x.pay_status==='deposit')pl='✓ <b>Acompte payé</b> '+_c((x.pay_amount||0)+(x.gift_amount||0))+' · solde à encaisser au salon';
+    else if(x.pay_status==='card')pl='<b>Carte en garantie</b> (no-show : '+((window.__resaCfg&&window.__resaCfg.pay&&window.__resaCfg.pay.noShowPct)||10)+' % du prix)';
+    if(x.noshow_at)pl+='<br>🚫 No-show facturé : '+_c(x.noshow_amount);
+    if(x.refunded_at)pl+='<br>↩ Remboursé : '+_c(x.refund_amount);
+    if(pl)h+='<br>💳 '+pl;}
   h+='<br>📝 '+_esc(x.notes||'—')+'<br>📌 Statut : <b>'+stLabel+'</b>';
   document.getElementById('rm_name').textContent=x.name||'Réservation';
   document.getElementById('rm_body').innerHTML=h;
@@ -3245,6 +3303,7 @@ window.openResaReal=function(id){
   if(late&&x.email)acts.push('<button class="btn sm" style="flex:1;min-width:120px;background:var(--rouge,#C9564F);color:#fff;border:none" onclick="resaRemind()">⏰ Rappeler le client</button>');
   if(x.status==='confirmed'||late)acts.push('<button class="btn ghost sm" style="color:#8C857A" onclick="resaNoShow()">🚫 No-show</button>');
   if(x.status!=='cancelled')acts.push('<button class="btn ghost sm" style="border-color:var(--gold,#C4A265);color:#7a5f22" onclick="resaEdit()">✏️ Modifier</button>');
+  if(beauty&&(x.stripe_pi||x.noshow_pi)&&!x.refunded_at)acts.push('<button class="btn ghost sm" onclick="resaRefund()">↩ Rembourser</button>');
   acts.push('<button class="btn ghost sm" onclick="contactResa()">📞 Contacter</button>');
   acts.push('<button class="btn ghost sm" onclick="resaRefuse()">Refuser / Annuler</button>');
   acts.push('<button class="btn ghost sm" onclick="resaDelete()" title="Supprimer">🗑</button>');
@@ -3253,9 +3312,26 @@ window.openResaReal=function(id){
 };
 window.resaNoShow=async function(){
   if(!__resaId||!sb)return;
+  var x=(__resaCache||[]).filter(function(r){return r.id===__resaId;})[0];
+  if(_isBeauty()&&x&&x.pay_status&&!x.noshow_at){
+    var pct=(window.__resaCfg&&window.__resaCfg.pay&&window.__resaCfg.pay.noShowPct)||10;
+    var msg=x.pay_status==='card'?('Marquer comme No-show et prélever '+pct+' % du prix sur la carte enregistrée ?'):('Marquer comme No-show ? '+(x.pay_status==='deposit'?'L\'acompte':'Le paiement')+' est conservé, rien d\'autre n\'est prélevé.');
+    if(!confirm(msg))return;
+    var j=await _stripeApi({action:'noshow',id:__resaId});
+    if(j.error){alert('Prélèvement impossible : '+j.error+'\nLa réservation est marquée No-show sans frais.');try{await sb.from('reservations').update({status:'no_show'}).eq('id',__resaId);}catch(e){}}
+    else{try{await sb.from('reservations').update({status:'no_show'}).eq('id',__resaId);}catch(e){}if(j.amount)alert('✓ '+(j.amount/100).toLocaleString('fr-CH')+' CHF prélevés sur la carte de la cliente.');}
+    document.getElementById('resaModal').style.display='none';loadResa();return;
+  }
   if(!confirm('Marquer cette réservation comme No-show (client non venu) ?'))return;
   try{await sb.from('reservations').update({status:'no_show'}).eq('id',__resaId);}catch(e){}
   document.getElementById('resaModal').style.display='none';loadResa();
+};
+window.resaRefund=async function(){
+  if(!__resaId)return;var x=(__resaCache||[]).filter(function(r){return r.id===__resaId;})[0];if(!x)return;
+  var max=((x.pay_amount||0)+(x.noshow_amount||0))/100;var v=prompt('Montant à rembourser en CHF (max '+max+') :',String(max));if(v===null)return;var amt=parseFloat(String(v).replace(',','.'));if(!(amt>0)||amt>max+0.001){alert('Montant invalide');return;}
+  var j=await _stripeApi({action:'refund',id:__resaId,amount:amt});
+  if(j.error){alert('Remboursement impossible : '+j.error);return;}
+  alert('✓ '+(j.amount/100).toLocaleString('fr-CH')+' CHF remboursés (visible sur le compte de la cliente sous 5 à 10 jours).');document.getElementById('resaModal').style.display='none';loadResa();
 };
 window.resaTablePicker=async function(){
   var box=document.getElementById('rm_tablepick');if(!box)return;
@@ -3721,6 +3797,10 @@ window.openResaConfig=async function(){
   window.__cfRooms=JSON.parse(JSON.stringify(window.__resaCfg.rooms||[]));
   var _rb=document.getElementById('cf_roomsBox');if(_rb)_rb.style.display=_isBeauty()?'':'none';if(_isBeauty())renderCfRooms();
   var _eb=document.getElementById('cf_equipeBox');if(_eb){_eb.style.display=_isBeauty()?'':'none';if(_isBeauty())equipeLoad();}
+  var _pb=document.getElementById('cf_payBox');if(_pb){_pb.style.display=_isBeauty()?'':'none';if(_isBeauty()){var _P=window.__resaCfg.pay||{};
+    document.getElementById('cf_payMode').value=_P.mode==='none'?'none':'card';document.getElementById('cf_payNoShow').value=String(_P.noShowPct||10);document.getElementById('cf_payDep').value=String(_P.depositPct||30);document.getElementById('cf_payHours').value=String(_P.hours||24);
+    document.getElementById('cf_giftAmts').value=(Array.isArray(window.__resaCfg.giftAmounts)&&window.__resaCfg.giftAmounts.length?window.__resaCfg.giftAmounts:[50,100,200,300,500]).join(', ');
+    document.getElementById('cf_giftLink').value=location.origin+'/cadeau.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_giftList').innerHTML='';stripeStatus(false);}}
   renderCfTables();renderCfHours();
   document.getElementById('cf_res').textContent='';
   var turnField=document.getElementById('cf_turn')&&document.getElementById('cf_turn').closest('.field');
@@ -3771,6 +3851,10 @@ window.saveResaConfig=async function(){
     var _mx=parseInt(document.getElementById('cf_mMax').value,10);
     window.__resaCfg.manage={enabled:document.getElementById('cf_mEnabled').checked,deadlineH:parseFloat(document.getElementById('cf_mDeadline').value)||24,maxChanges:isNaN(_mx)?1:_mx};
   } else if(prevCfg.manage)window.__resaCfg.manage=prevCfg.manage;
+  if(_isBeauty()&&document.getElementById('cf_payBox')){
+    window.__resaCfg.pay=Object.assign({},prevCfg.pay||{},{mode:document.getElementById('cf_payMode').value==='none'?'none':'card',noShowPct:parseInt(document.getElementById('cf_payNoShow').value,10)||10,depositPct:parseInt(document.getElementById('cf_payDep').value,10)||30,hours:parseInt(document.getElementById('cf_payHours').value,10)||24});
+    var _ga=document.getElementById('cf_giftAmts').value.split(/[,\s;]+/).map(function(x){return parseInt(x,10);}).filter(function(n){return n>0;});window.__resaCfg.giftAmounts=_ga.length?_ga:[50,100,200,300,500];
+  } else { if(prevCfg.pay)window.__resaCfg.pay=prevCfg.pay; if(prevCfg.giftAmounts)window.__resaCfg.giftAmounts=prevCfg.giftAmounts; }
   if(_isBeauty()&&window.__cfRooms){window.__resaCfg.rooms=window.__cfRooms.filter(function(r){return r&&_cleanStr(r.name);}).map(function(r){return {id:r.id,name:_cleanStr(r.name),cap:Math.max(1,parseInt(r.cap,10)||1)};});}
   else if(prevCfg.rooms)window.__resaCfg.rooms=prevCfg.rooms;
   if(_isBeauty())window.__resaCfg.mode='beauty';
@@ -4159,6 +4243,9 @@ function _pcAdvHtml(d,i){var st=(window.__resaStaff||[]).filter(function(s){retu
   h+='<div class="lbl">Salle utilisée</div><div class="pc-r2" style="margin:0"><select onchange="pcRule('+i+',\'room\',this.value)"><option value="">Aucune</option>'+rooms.map(function(r){return '<option value="'+_esc(r.id)+'"'+(d.room===r.id?' selected':'')+'>'+_esc(r.name)+' (cap. '+(r.cap||1)+')</option>';}).join('')+'</select>'
     +(d.room?'<input type="number" min="1" title="Places occupées" style="width:84px" value="'+(parseInt(d.seats,10)||1)+'" onchange="pcRule('+i+',\'seats\',this.value)"><span style="font-size:12px;color:var(--muted)">place(s)</span>':'')+'</div>'
     +(rooms.length?'':'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">Crée tes salles dans ⚙ Configuration des réservations.</div>');
+  h+='<div class="lbl" style="margin-top:10px">Paiement en ligne</div><div class="pc-r2" style="margin:0 0 6px"><select onchange="pcRule('+i+',\'pay\',this.value)"><option value=""'+(!d.pay?' selected':'')+'>Réglage par défaut</option><option value="card"'+(d.pay==='card'?' selected':'')+'>Carte en garantie</option><option value="deposit"'+(d.pay==='deposit'?' selected':'')+'>Acompte à la réservation</option><option value="full"'+(d.pay==='full'?' selected':'')+'>Paiement complet (offre)</option><option value="none"'+(d.pay==='none'?' selected':'')+'>Aucun paiement en ligne</option></select>'
+    +'<input placeholder="Prix barré (offre)" title="Ancien prix affiché barré, ex. 189 CHF" style="width:150px" value="'+_esc(d.promo||'')+'" onchange="pcRule('+i+',\'promo\',this.value)"></div>'
+    +'<div style="font-size:11.5px;color:var(--muted)">Offre : indique le prix normal ici et le prix promo dans « Prix ». Le paiement complet en ligne s\'applique automatiquement.</div>';
   return h;}
 window.pcAdvToggle=function(el,i){var k=String(i);window.__pcAdvOpen[k]=!window.__pcAdvOpen[k];var box=el.closest('.pc-row').querySelector('.pc-adv');box.classList.toggle('on',!!window.__pcAdvOpen[k]);};
 window.pcStaffTog=function(i,id,on){var d=__site.carte[i];if(!d)return;var a=(Array.isArray(d.staff)?d.staff:[]).map(String).filter(function(x){return x!==id;});if(on)a.push(id);if(a.length)d.staff=a;else delete d.staff;window.__pcAdvOpen[String(i)]=true;renderSiteCarte();};
@@ -4167,6 +4254,8 @@ window.pcRule=function(i,k,v){var d=__site.carte[i];if(!d)return;
   else if(k==='seats'){var n=parseInt(v,10)||1;if(n>1)d.seats=n;else delete d.seats;}
   else if(k==='nstaff'){if(v>1)d.nstaff=2;else delete d.nstaff;}
   else if(k==='noStaff'){if(v){d.noStaff=true;delete d.staff;delete d.nstaff;}else delete d.noStaff;}
+  else if(k==='pay'){if(v)d.pay=v;else delete d.pay;}
+  else if(k==='promo'){var pv=_cleanStr(v);if(pv)d.promo=pv;else delete d.promo;}
   window.__pcAdvOpen[String(i)]=true;renderSiteCarte();};
 window.pcToggle=function(el){var k=_pcKey(el),c=el.closest('.pc-cat');var on=!c.classList.contains('open');c.classList.toggle('open',on);window.__pcOpen[k]=on;};
 window.pcIconToggle=function(el){var k=_pcKey(el);window.__pcIconOpen=(window.__pcIconOpen===k)?'':k;var p=el.closest('.pc-cat').querySelector('.pc-icons');p.classList.toggle('on',window.__pcIconOpen===k);};
@@ -4298,6 +4387,30 @@ window.saveSite=async function(){
 "Mon site":["My site","Mi web"],
 "Mon espace .HOSPIRE":["My .HOSPIRE space","Mi espacio .HOSPIRE"],
 "Écran Équipe":["Team screen","Pantalla Equipo"],
+"Paiements en ligne":["Online payments","Pagos online"],
+"Connecter mon compte Stripe":["Connect my Stripe account","Conectar mi cuenta Stripe"],
+"Ouvrir mon tableau de bord Stripe":["Open my Stripe dashboard","Abrir mi panel de Stripe"],
+"↻ Vérifier":["↻ Check","↻ Comprobar"],
+"L'argent arrive directement sur ton compte Stripe (cartes, Apple Pay, Google Pay, TWINT). Tu y gères toi-même virements, remboursements et factures. Les frais Stripe sont prélevés par Stripe sur ton compte.":["Money goes straight to your Stripe account (cards, Apple Pay, Google Pay, TWINT). You manage payouts, refunds and invoices there yourself. Stripe fees are taken by Stripe from your account.","El dinero llega directamente a tu cuenta Stripe (tarjetas, Apple Pay, Google Pay, TWINT). Allí gestionas tú misma transferencias, reembolsos y facturas. Las comisiones de Stripe las cobra Stripe de tu cuenta."],
+"Par défaut, à la réservation":["Default at booking","Por defecto al reservar"],
+"Carte en garantie (sans débit)":["Card guarantee (no charge)","Tarjeta en garantía (sin cargo)"],
+"Aucun paiement en ligne":["No online payment","Sin pago online"],
+"No-show / annulation tardive":["No-show / late cancellation","No-show / anulación tardía"],
+"10 % du prix":["10% of the price","10 % del precio"],
+"Acompte (soins « acompte »)":["Deposit (“deposit” treatments)","Señal (servicios con señal)"],
+"Délai gratuit":["Free cancellation until","Anulación gratis hasta"],
+"24 h avant":["24 h before","24 h antes"],"48 h avant":["48 h before","48 h antes"],"72 h avant":["72 h before","72 h antes"],
+"Cartes cadeaux : montants proposés (CHF)":["Gift cards: amounts offered (CHF)","Tarjetas regalo: importes (CHF)"],
+"Par soin, tu peux choisir « acompte », « paiement complet » (offres) ou « aucun » dans Mes prestations → Réglages. Ces réglages s'enregistrent avec le bouton Enregistrer ci-dessous.":["Per treatment you can choose “deposit”, “full payment” (offers) or “none” in My treatments → Settings. These settings are saved with the Save button below.","Por servicio puedes elegir «señal», «pago completo» (ofertas) o «ninguno» en Mis servicios → Ajustes. Estos ajustes se guardan con el botón Guardar de abajo."],
+"Copier le lien cartes cadeaux":["Copy the gift card link","Copiar el enlace de tarjetas regalo"],
+"Cartes vendues":["Cards sold","Tarjetas vendidas"],
+"Paiement en ligne":["Online payment","Pago online"],
+"Réglage par défaut":["Default setting","Ajuste por defecto"],
+"Carte en garantie":["Card guarantee","Tarjeta en garantía"],
+"Acompte à la réservation":["Deposit at booking","Señal al reservar"],
+"Paiement complet (offre)":["Full payment (offer)","Pago completo (oferta)"],
+"Prix barré (offre)":["Crossed-out price (offer)","Precio tachado (oferta)"],
+"↩ Rembourser":["↩ Refund","↩ Reembolsar"],
 "Un lien privé pour ton équipe : les rendez-vous du jour en direct (heure, soin, praticienne, salle, cliente, paiement, notes), sans accès à l'app. À ouvrir sur la tablette de l'accueil ou sur leur téléphone.":["A private link for your team: today's appointments live (time, treatment, therapist, room, client, payment, notes), with no access to the app. Open it on the front-desk tablet or on their phones.","Un enlace privado para tu equipo: las citas del día en directo (hora, servicio, profesional, sala, clienta, pago, notas), sin acceso a la app. Para abrir en la tablet de recepción o en sus móviles."],
 "Créer le lien de l'équipe":["Create the team link","Crear el enlace del equipo"],
 "Copier":["Copy","Copiar"],
