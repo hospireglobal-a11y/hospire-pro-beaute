@@ -43,6 +43,7 @@ function payState(x) {
   const ps = String(x.payment_status || x.pay_status || "").toLowerCase();
   if (ps === "paid" || ps === "payé" || x.paid_at) return "paid";
   if (ps === "deposit" || ps === "acompte" || x.deposit_paid_at) return "deposit";
+  if (ps === "pack") return "pack";
   if (ps === "card" || ps === "guarantee") return "card";
   return "onsite";
 }
