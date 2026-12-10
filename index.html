@@ -1330,6 +1330,11 @@
       <button class="btn ghost sm" onclick="packList()">Packs vendus</button>
     </div>
     <div id="cf_packList" style="margin-top:10px"></div>
+    <div style="border-top:1px solid var(--line);margin:14px 0 10px"></div>
+    <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px">Codes promo</div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px">La cliente saisit le code à la réservation (même champ que la carte cadeau). Remise en % ou en CHF sur tout le panier, ou sur certains soins. Pour un soin payé au salon (carte en garantie), la remise est notée sur le RDV et appliquée à la caisse. Les bons partenaires (BuyClub, DeinDeal…) ont leur propre champ « n° de bon » : aucun code à créer.</div>
+    <div id="cf_promos"></div>
+    <button class="btn ghost sm" onclick="promoAdd()" style="margin-top:8px">+ Ajouter un code</button>
     <div id="cf_payRes" style="font-size:12px;margin-top:6px"></div>
   </div>
   <div id="cf_equipeBox" style="display:none;margin:2px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px">
@@ -1747,6 +1752,26 @@ window.packList=async function(){var box=document.getElementById('cf_packList');
   box.innerHTML='<div style="font-size:12.5px;line-height:1.7;max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px">'+L.map(function(g){var stt=g.status==='used'?'<span style="color:var(--muted)">épuisé</span>':g.status==='void'?'<span style="color:var(--rouge)">annulé</span>':'<span style="color:var(--vert)">reste '+g.left+'/'+g.sessions+'</span>';
     return '<div style="display:flex;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:3px 0"><span><b style="font-family:ui-monospace,monospace">'+_esc(g.code)+'</b> · '+_esc(g.pack_name)+' · '+chf(g.amount)+' · '+_esc(g.buyer_name||g.buyer_email||'')+(g.buyer_phone?' · '+_esc(g.buyer_phone):'')+'</span><span style="white-space:nowrap">'+stt+(g.status==='active'?' <button class="btn ghost sm" style="padding:3px 8px" onclick="packUse(\''+_esc(g.code)+'\')">−1 séance</button> <button class="btn ghost sm" style="padding:3px 8px" onclick="packVoid(\''+_esc(g.code)+'\')">annuler</button>':'')+'</span></div>';}).join('')+'</div>';
 };
+/* Codes promo : resa_config.data.promos[] = {code,label,pct,chf,items[],maxUses,used,expires,off} */
+window.__cfPromos=null;
+function _promosRender(){var box=document.getElementById('cf_promos');if(!box)return;var P=window.__cfPromos||[];var names=((window.__site&&__site.carte)||[]).map(function(d){return _cleanStr(d&&d.name);}).filter(Boolean);
+  if(!P.length){box.innerHTML='<div style="font-size:12px;color:var(--muted)">Aucun code pour l\'instant.</div>';return;}
+  box.innerHTML=P.map(function(p,i){var sel=(p.items||[]).map(_normKey);
+    return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px'+(p.off?';opacity:.6':'')+'">'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'+
+    '<div class="field" style="width:130px;margin:0"><label>Code</label><input value="'+_esc(p.code||'')+'" style="text-transform:uppercase" oninput="promoSet('+i+',\'code\',this.value)"></div>'+
+    '<div class="field" style="flex:2;min-width:140px;margin:0"><label>Libellé (partenaire…)</label><input value="'+_esc(p.label||'')+'" oninput="promoSet('+i+',\'label\',this.value)"></div>'+
+    '<div class="field" style="width:70px;margin:0"><label>%</label><input type="number" min="0" max="100" value="'+(parseInt(p.pct,10)||'')+'" oninput="promoSet('+i+',\'pct\',this.value)"></div>'+
+    '<div class="field" style="width:80px;margin:0"><label>ou CHF</label><input type="number" min="0" value="'+(parseInt(p.chf,10)||'')+'" oninput="promoSet('+i+',\'chf\',this.value)"></div>'+
+    '<div class="field" style="width:80px;margin:0"><label>Max util.</label><input type="number" min="0" value="'+(parseInt(p.maxUses,10)||'')+'" placeholder="∞" oninput="promoSet('+i+',\'maxUses\',this.value)"></div>'+
+    '<div class="field" style="width:140px;margin:0"><label>Expire le</label><input type="date" value="'+_esc(p.expires||'')+'" onchange="promoSet('+i+',\'expires\',this.value)"></div>'+
+    '<button class="btn ghost sm" onclick="promoSet('+i+',\'off\',!'+(!!p.off)+')">'+(p.off?'Inactif':'Actif')+'</button><button class="btn ghost sm" onclick="promoDel('+i+')">✕</button></div>'+
+    '<div class="field" style="margin:8px 0 0"><label>Soins concernés ('+(sel.length||'tous')+')</label><select multiple size="3" style="width:100%;font-size:12.5px" onchange="promoItems('+i+',this)">'+names.map(function(n){return '<option value="'+_esc(n)+'"'+(sel.indexOf(_normKey(n))>=0?' selected':'')+'>'+_esc(n)+'</option>';}).join('')+'</select><div style="font-size:11px;color:var(--muted)">Aucune sélection = tout le panier. Utilisé '+(parseInt(p.used,10)||0)+' fois.</div></div>'+
+    '</div>';}).join('');}
+window.promoSet=function(i,k,v){var p=window.__cfPromos[i];if(!p)return;p[k]=(k==='pct'||k==='chf'||k==='maxUses')?(parseInt(v,10)||0):(k==='code'?String(v).toUpperCase().replace(/\s+/g,''):v);if(k==='off'){_promosRender();}};
+window.promoItems=function(i,sel){var p=window.__cfPromos[i];if(!p)return;p.items=[].slice.call(sel.selectedOptions).map(function(o){return o.value;});};
+window.promoAdd=function(){if(!window.__cfPromos)window.__cfPromos=[];window.__cfPromos.push({code:'',label:'',pct:10,chf:0,items:[],maxUses:0,used:0,expires:'',off:false});_promosRender();};
+window.promoDel=function(i){if(!confirm('Supprimer ce code promo ?'))return;window.__cfPromos.splice(i,1);_promosRender();};
 window.packUse=async function(code){if(!confirm('Décompter une séance du pack '+code+' (visite au salon) ?'))return;var j=await _stripeApi({action:'packUse',code:code});var r=document.getElementById('cf_payRes');if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;}else{r.style.color='var(--vert)';r.textContent='✓ Séance décomptée — reste '+j.left+'/'+j.sessions+'.';}packList();};
 window.packVoid=async function(code){if(!confirm('Annuler définitivement le pack '+code+' ?'))return;await _stripeApi({action:'packVoid',code:code});packList();};
 (function(){var qp=new URLSearchParams(location.search);if(qp.get('stripe')){window.addEventListener('load',function(){setTimeout(async function(){try{var j=await _stripeApi({action:'connectStatus'});var m=qp.get('stripe')==='done'&&j.enabled?'✓ Stripe connecté : tes clientes peuvent payer en ligne.':'Inscription Stripe à terminer : ouvre ⚙ Configuration des réservations → Paiements en ligne.';if(window.hpToast)hpToast(m);else alert(m);}catch(e){}history.replaceState(null,'',location.pathname);},1500);});}})();
@@ -3328,7 +3353,9 @@ window.openResaReal=function(id){
     else if(x.pay_status==='paid')pl='✓ <b>Payé en ligne</b> '+_c(x.pay_amount)+(x.gift_amount?' (dont carte cadeau '+_c(x.gift_amount)+')':'');
     else if(x.pay_status==='deposit')pl='✓ <b>Acompte payé</b> '+_c((x.pay_amount||0)+(x.gift_amount||0))+' · solde à encaisser au salon';
     else if(x.pay_status==='pack')pl='✓ <b>Pack de séances</b> '+_esc(x.pack_code||'')+(x.pack_uses?' · '+x.pack_uses+' séance(s) décomptée(s)':'');
+    else if(x.pay_status==='voucher')pl='✓ <b>Bon partenaire</b> '+_esc(x.voucher||'')+' · à contrôler au salon, rien à encaisser';
     else if(x.pay_status==='card')pl='<b>Carte en garantie</b> (no-show : '+((window.__resaCfg&&window.__resaCfg.pay&&window.__resaCfg.pay.noShowPct)||10)+' % du prix)';
+    if(x.promo_code)pl+=(pl?'<br>':'')+'🏷 Code promo <b>'+_esc(x.promo_code)+'</b> : −'+_c(x.promo_amount)+(x.pay_status==='card'?' à appliquer au salon':'');
     if(x.noshow_at)pl+='<br>🚫 No-show facturé : '+_c(x.noshow_amount);
     if(x.refunded_at)pl+='<br>↩ Remboursé : '+_c(x.refund_amount);
     if(pl)h+='<br>💳 '+pl;}
@@ -3842,7 +3869,8 @@ window.openResaConfig=async function(){
     document.getElementById('cf_giftAmts').value=(Array.isArray(window.__resaCfg.giftAmounts)&&window.__resaCfg.giftAmounts.length?window.__resaCfg.giftAmounts:[50,100,200,300,500]).join(', ');
     document.getElementById('cf_giftLink').value=location.origin+'/cadeau.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_giftList').innerHTML='';stripeStatus(false);
     window.__cfPacks=JSON.parse(JSON.stringify(Array.isArray(window.__resaCfg.packs)?window.__resaCfg.packs:[]));document.getElementById('cf_packLink').value=location.origin+'/pack.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_packList').innerHTML='';
-    (async function(){if((!window.__site||!(__site.carte||[]).length)&&window.loadSite){try{await window.loadSite();}catch(e){}}_packsRender();})();}}
+    window.__cfPromos=JSON.parse(JSON.stringify(Array.isArray(window.__resaCfg.promos)?window.__resaCfg.promos:[]));
+    (async function(){if((!window.__site||!(__site.carte||[]).length)&&window.loadSite){try{await window.loadSite();}catch(e){}}_packsRender();_promosRender();})();}}
   renderCfTables();renderCfHours();
   document.getElementById('cf_res').textContent='';
   var turnField=document.getElementById('cf_turn')&&document.getElementById('cf_turn').closest('.field');
@@ -3898,7 +3926,9 @@ window.saveResaConfig=async function(){
     var _ga=document.getElementById('cf_giftAmts').value.split(/[,\s;]+/).map(function(x){return parseInt(x,10);}).filter(function(n){return n>0;});window.__resaCfg.giftAmounts=_ga.length?_ga:[50,100,200,300,500];
     if(Array.isArray(window.__cfPacks))window.__resaCfg.packs=window.__cfPacks.filter(function(p){return p&&_cleanStr(p.name);}).map(function(p){return {id:p.id||('pk'+Date.now().toString(36)),name:_cleanStr(p.name),sessions:Math.max(1,parseInt(p.sessions,10)||1),price:Math.max(0,parseInt(p.price,10)||0),months:parseInt(p.months,10)||12,items:Array.isArray(p.items)?p.items:[],off:!!p.off};});
     else if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs;
-  } else { if(prevCfg.pay)window.__resaCfg.pay=prevCfg.pay; if(prevCfg.giftAmounts)window.__resaCfg.giftAmounts=prevCfg.giftAmounts; if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs; }
+    if(Array.isArray(window.__cfPromos))window.__resaCfg.promos=window.__cfPromos.filter(function(p){return p&&_cleanStr(p.code);}).map(function(p){return {code:String(p.code).toUpperCase().replace(/\s+/g,''),label:_cleanStr(p.label),pct:Math.min(100,Math.max(0,parseInt(p.pct,10)||0)),chf:Math.max(0,parseInt(p.chf,10)||0),items:Array.isArray(p.items)?p.items:[],maxUses:Math.max(0,parseInt(p.maxUses,10)||0),used:parseInt(p.used,10)||0,expires:p.expires||'',off:!!p.off};});
+    else if(prevCfg.promos)window.__resaCfg.promos=prevCfg.promos;
+  } else { if(prevCfg.pay)window.__resaCfg.pay=prevCfg.pay; if(prevCfg.giftAmounts)window.__resaCfg.giftAmounts=prevCfg.giftAmounts; if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs; if(prevCfg.promos)window.__resaCfg.promos=prevCfg.promos; }
   if(_isBeauty()&&window.__cfRooms){window.__resaCfg.rooms=window.__cfRooms.filter(function(r){return r&&_cleanStr(r.name);}).map(function(r){return {id:r.id,name:_cleanStr(r.name),cap:Math.max(1,parseInt(r.cap,10)||1)};});}
   else if(prevCfg.rooms)window.__resaCfg.rooms=prevCfg.rooms;
   if(_isBeauty())window.__resaCfg.mode='beauty';
