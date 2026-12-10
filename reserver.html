@@ -190,7 +190,7 @@
     <label class="consent"><input type="checkbox" id="f_mkt" checked><span>Je souhaite recevoir par email les offres et actualités de l'institut (désinscription en un clic).</span></label>
     <div id="payBox" class="hide">
       <div class="paySum" id="paySum"></div>
-      <div class="giftRow"><input id="f_gift" placeholder="Code carte cadeau (optionnel)" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn ghost" id="giftApply" style="width:auto;padding:12px 16px">Appliquer</button></div>
+      <div class="giftRow"><input id="f_gift" placeholder="Code carte cadeau ou pack (optionnel)" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn ghost" id="giftApply" style="width:auto;padding:12px 16px">Appliquer</button></div>
       <div id="giftMsg" style="font-size:12.5px;margin:-6px 0 10px;display:none"></div>
       <label class="consent"><input type="checkbox" id="f_terms"><span id="termsTxt">J'accepte les conditions de réservation.</span></label>
     </div>
@@ -420,14 +420,14 @@ function payT(k){var fr={full:'Paiement en ligne',deposit:'Acompte',card:'Carte 
   depTxt:'Acompte de {p} % payé maintenant, non remboursable en cas d’absence ou d’annulation à moins de {h} h. Solde au salon.',
   fullTxt:'Offre payée en ligne. Annulation gratuite jusqu’à {h} h avant.',
   terms:'J’accepte les conditions de réservation : annulation gratuite jusqu’à {h} h avant ; passé ce délai ou en cas d’absence, {p} % du prix (ou l’acompte) est dû.',
-  pay:'Payer {a}',save:'Enregistrer ma carte',apply:'Appliquer',giftOk:'Carte cadeau appliquée : {a} de solde.',giftNo:'Code inconnu ou carte épuisée.',giftUse:'Carte cadeau',
+  pay:'Payer {a}',save:'Enregistrer ma carte',apply:'Appliquer',giftOk:'Carte cadeau appliquée : {a} de solde.',giftNo:'Code inconnu, épuisé ou expiré.',giftUse:'Carte cadeau',packOk:'Pack {n} : {l} séance(s) restante(s).',packNo:'Ce pack ne couvre aucun soin de ta sélection.',packUse:'Pack {n} : −{k} séance(s)',pack:'Pack de séances',packTxt:'Séance(s) décomptée(s) de ton pack. Aucun paiement.',
   go:'Continuer vers le paiement sécurisé →',wait:'Vérification du paiement…',ok:'Paiement reçu',cardOk:'Carte enregistrée',pend:'Paiement en cours de validation… cette page se mettra à jour.',exp:'Le délai de paiement est dépassé : la place a été libérée. Tu peux refaire une réservation.',canc:'Paiement annulé : ta place a été libérée.',again:'Nouvelle réservation'};
   var en={full:'Online payment',deposit:'Deposit',card:'Card guarantee',gift:'Gift card',total:'Total',due:'To pay now',rest:'Balance at the salon',none:'Nothing to pay now',
   cardTxt:'No charge today. Your card is kept as a guarantee: if you don’t show up or cancel less than {h} h before, {p} % of the amount is charged.',
   depTxt:'{p} % deposit paid now, non-refundable in case of no-show or cancellation less than {h} h before. Balance at the salon.',
   fullTxt:'Offer paid online. Free cancellation up to {h} h before.',
   terms:'I accept the booking conditions: free cancellation up to {h} h before; after that or in case of no-show, {p} % of the price (or the deposit) is due.',
-  pay:'Pay {a}',save:'Register my card',apply:'Apply',giftOk:'Gift card applied: {a} balance.',giftNo:'Unknown code or empty card.',giftUse:'Gift card',
+  pay:'Pay {a}',save:'Register my card',apply:'Apply',giftOk:'Gift card applied: {a} balance.',giftNo:'Unknown, used-up or expired code.',giftUse:'Gift card',packOk:'Pack {n}: {l} session(s) left.',packNo:'This pack does not cover any treatment in your selection.',packUse:'Pack {n}: −{k} session(s)',pack:'Session pack',packTxt:'Session(s) deducted from your pack. Nothing to pay.',
   go:'Continue to secure payment →',wait:'Checking your payment…',ok:'Payment received',cardOk:'Card registered',pend:'Payment being validated… this page will update.',exp:'The payment window has expired: the slot was released. You can book again.',canc:'Payment cancelled: your slot was released.',again:'New booking'};
   return (LANG==='en'?en:fr)[k]||k;}
 function fmtP(t){return t.replace('{h}',PAYCFG.pay?PAYCFG.pay.hours:24).replace('{p}',QUOTE&&QUOTE.kind==='deposit'?QUOTE.pct:(PAYCFG.pay?PAYCFG.pay.noShowPct:10));}
@@ -440,23 +440,28 @@ async function payQuote(){
   var box=$('payBox');if(!BEAUTY||!PAYCFG.enabled){box.classList.add('hide');QUOTE=null;return;}
   var names=BASKET.map(itemByIdx).filter(Boolean).map(function(x){return x.name;});
   try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote',blogId:BLOG,items:names,gift:GIFT||undefined,lang:LANG})});QUOTE=await r.json();}catch(e){QUOTE=null;}
-  if(!QUOTE||!QUOTE.enabled||QUOTE.kind==='none'||QUOTE.unknown){box.classList.add('hide');QUOTE=null;$('submit').textContent=trS('Confirmer');return;}
+  if(!QUOTE||!QUOTE.enabled||(QUOTE.kind==='none'&&!QUOTE.packUse)||QUOTE.unknown){box.classList.add('hide');QUOTE=null;$('submit').textContent=trS('Confirmer');return;}
   var h='<div class="k">'+payT(QUOTE.kind)+'</div>';
-  if(QUOTE.kind==='card')h+='<div>'+payT('total')+' : <b>'+chfTxt(QUOTE.total)+'</b></div><div class="payNote">'+fmtP(payT('cardTxt'))+'</div>';
+  if(QUOTE.packNo){var pm=$('giftMsg');pm.style.color='var(--rouge)';pm.textContent=payT('packNo');pm.style.display='block';}
+  if(QUOTE.kind==='pack'){h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div><div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+'</div><div>'+payT('due')+' : <b>'+chfTxt(0)+'</b></div><div class="payNote">'+payT('packTxt')+'</div>';}
+  else if(QUOTE.kind==='card')h+='<div>'+payT('total')+' : <b>'+chfTxt(QUOTE.total)+'</b></div>'+(QUOTE.packUse?'<div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+' (−'+chfTxt(QUOTE.packValue||0)+')</div>':'')+'<div class="payNote">'+fmtP(payT('cardTxt'))+'</div>';
   else{h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div>';
     if(QUOTE.giftUse)h+='<div>'+payT('giftUse')+' '+hpEsc(QUOTE.giftCode)+' : −'+chfTxt(QUOTE.giftUse)+'</div>';
+    if(QUOTE.packUse)h+='<div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+' (−'+chfTxt(QUOTE.packValue||0)+')</div>';
     h+='<div>'+payT('due')+' : <b>'+chfTxt(QUOTE.due)+'</b></div>';
-    if(QUOTE.kind==='deposit')h+='<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-QUOTE.due-(QUOTE.giftUse||0)))+'</div>';
+    if(QUOTE.kind==='deposit')h+='<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-QUOTE.due-(QUOTE.giftUse||0)-(QUOTE.packValue||0)))+'</div>';
     h+='<div class="payNote">'+fmtP(payT(QUOTE.kind==='deposit'?'depTxt':'fullTxt'))+'</div>';}
   $('paySum').innerHTML=h;$('termsTxt').textContent=fmtP(payT('terms'));
   $('submit').textContent=QUOTE.due>0?payT('pay').replace('{a}',chfTxt(QUOTE.due)):(QUOTE.kind==='card'?payT('save'):trS('Confirmer'));
+  if(QUOTE.kind==='pack')$('submit').textContent=trS('Confirmer');
   box.classList.remove('hide');
 }
 $('giftApply').onclick=async function(){
   var code=$('f_gift').value.trim().toUpperCase(),m=$('giftMsg');GIFT='';
   if(!code){m.style.display='none';await payQuote();return;}
   try{var r=await fetch('/api/stripe?action=giftCheck&b='+encodeURIComponent(BLOG)+'&code='+encodeURIComponent(code));var j=await r.json();
-    if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance));}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
+    if(j.ok&&j.type==='pack'){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('packOk').replace('{n}',j.name).replace('{l}',j.left);}
+    else if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance));}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
   }catch(e){m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
   m.style.display='block';await payQuote();
 };
@@ -501,7 +506,7 @@ $('submit').onclick=async function(){
       var pr=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'checkout',blogId:BLOG,booking:bk,gift:GIFT||undefined,lang:LANG})});
       var pj=await pr.json();
       if(!pr.ok){btn.disabled=false;btn.textContent=QUOTE.due>0?payT('pay').replace('{a}',chfTxt(QUOTE.due)):payT('save');return fail(pj.error||"Impossible d'enregistrer. Réessaie.");}
-      if(pj.paid){showPaid(Object.assign({payLine:(LANG==='en'?'Paid with gift card':'Payé avec la carte cadeau')+' '+GIFT},pj),email);if(window.bDone)window.bDone();return;}
+      if(pj.paid){showPaid(Object.assign({payLine:pj.payLine||((LANG==='en'?'Paid with gift card':'Payé avec la carte cadeau')+' '+GIFT)},pj),email);if(window.bDone)window.bDone();return;}
       if(pj.url){
         if(inFrame()){var a=$('payGo');a.href=pj.url;a.textContent=payT('go');a.style.display='block';a.classList.remove('hide');btn.style.display='none';return;}
         location.href=pj.url;return;
