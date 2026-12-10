@@ -74,6 +74,19 @@ module.exports = async function handler(req, res) {
   const ENABLED = !!(ACCT && ec.stripe_enabled && S.configured());
   const PAY = Object.assign({ mode: "card", depositPct: 30, noShowPct: 10, hours: 24, terms: "" }, cfg.pay || {});
   const PACKS = (Array.isArray(cfg.packs) ? cfg.packs : []).filter(function (p) { return p && p.id && p.name; });
+  const PROMOS = (Array.isArray(cfg.promos) ? cfg.promos : []).filter(function (p) { return p && p.code; });
+  function promoRow(code) {
+    const k = String(code || "").toUpperCase().replace(/\s+/g, ""); if (!k) return null;
+    const p = PROMOS.filter(function (x) { return String(x.code).toUpperCase().replace(/\s+/g, "") === k && !x.off; })[0];
+    if (!p) return null;
+    if (p.expires && new Date(p.expires + "T23:59:59").getTime() < Date.now()) return null;
+    if (p.maxUses > 0 && (p.used || 0) >= p.maxUses) return null;
+    return { code: String(p.code).toUpperCase(), label: p.label || "", pct: parseInt(p.pct, 10) || 0, chf: parseInt(p.chf, 10) || 0, items: Array.isArray(p.items) ? p.items : [] };
+  }
+  async function promoCount(code) {
+    const ps = (Array.isArray(cfg.promos) ? cfg.promos : []).map(function (x) { return (x && String(x.code).toUpperCase() === String(code).toUpperCase()) ? Object.assign({}, x, { used: (parseInt(x.used, 10) || 0) + 1 }) : x; });
+    await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: Object.assign({}, cfg, { promos: ps }) }) });
+  }
   function pubPack(p) { return { id: String(p.id), name: p.name, sessions: parseInt(p.sessions, 10) || 1, price: parseInt(p.price, 10) || 0, months: parseInt(p.months, 10) || 12, items: Array.isArray(p.items) ? p.items : [], desc: p.desc || "" }; }
   const brand = String(cfg.name || "").trim() || "L'institut";
   const reqL = String(b.lang || q.lang || "").toLowerCase();
@@ -82,12 +95,14 @@ module.exports = async function handler(req, res) {
     deposit: "Deposit", full: "Payment", card: "Card guarantee", gift: "Gift card", noShow: "No-show fee", refund: "Refund",
     payDeposit: function (p) { return p + "% deposit paid online, balance at the salon"; }, payFull: "Paid online", payCard: "Card registered as guarantee", payGift: "Paid with gift card",
     giftSubj: "Your gift card", giftTo: "You've received a gift card",
-    payPack: function (n, used, tot, left) { return "Pack " + n + " · session " + used + "/" + tot + " used · " + left + " left"; }, packSubj: "Your session pack"
+    payPack: function (n, used, tot, left) { return "Pack " + n + " · session " + used + "/" + tot + " used · " + left + " left"; }, packSubj: "Your session pack",
+    voucher: "Partner voucher", promo: "Promo code", promoSalon: "to apply at the salon"
   } : {
     deposit: "Acompte", full: "Paiement", card: "Carte en garantie", gift: "Carte cadeau", noShow: "Frais de non-présentation", refund: "Remboursement",
     payDeposit: function (p) { return "Acompte de " + p + " % payé en ligne, solde au salon"; }, payFull: "Payé en ligne", payCard: "Carte enregistrée en garantie", payGift: "Payé avec une carte cadeau",
     giftSubj: "Votre carte cadeau", giftTo: "Vous avez reçu une carte cadeau",
-    payPack: function (n, used, tot, left) { return "Pack " + n + " · séance " + used + "/" + tot + " utilisée · reste " + left; }, packSubj: "Votre pack de séances"
+    payPack: function (n, used, tot, left) { return "Pack " + n + " · séance " + used + "/" + tot + " utilisée · reste " + left; }, packSubj: "Votre pack de séances",
+    voucher: "Bon partenaire", promo: "Code promo", promoSalon: "à appliquer au salon"
   };
 
   // ---------- Public ----------
@@ -131,7 +146,21 @@ module.exports = async function handler(req, res) {
   async function codeRow(code) {
     const g = await giftRow(code); if (g) return { type: "gift", row: g };
     const p = await packRow(code); if (p) return { type: "pack", row: p };
+    const pr = promoRow(code); if (pr) return { type: "promo", row: pr };
     return null;
+  }
+  // remise d'un code promo sur un devis (sur les soins éligibles, ou tout le panier)
+  function applyPromo(qt, carte, names, pr) {
+    if (!pr) return qt;
+    const elig = pr.items.length ? names.filter(function (n) { return pr.items.map(nkey).indexOf(nkey(n)) >= 0; }) : names;
+    const base = pr.items.length ? quoteFor(carte, elig).total : qt.total;
+    let off = pr.pct ? Math.round(base * pr.pct / 100) : Math.min(base, pr.chf * 100);
+    if (!elig.length || off <= 0) return Object.assign(qt, { promoNo: true });
+    qt.promoCode = pr.code; qt.promoLabel = pr.label; qt.promoOff = off; qt.promoPct = pr.pct || 0;
+    if (qt.kind === "full") qt.due = Math.max(0, qt.total - off);
+    else if (qt.kind === "deposit") qt.due = Math.round(Math.max(0, qt.total - off) * qt.pct / 100);
+    if (qt.due === 0 && (qt.kind === "full" || qt.kind === "deposit")) { qt.promoOnly = true; }
+    return qt;
   }
   // retire du panier les soins couverts par le pack (1 séance par soin éligible, dans la limite du solde)
   function splitPack(names, pk) {
@@ -153,12 +182,15 @@ module.exports = async function handler(req, res) {
     const c = await codeRow(q.code);
     if (!c) return json(res, 200, { ok: false });
     if (c.type === "gift") return json(res, 200, { ok: true, type: "gift", balance: c.row.balance, amount: c.row.amount, expires: c.row.expires_at });
-    return json(res, 200, { ok: true, type: "pack", name: c.row.pack_name, left: c.row.left, sessions: c.row.sessions, items: c.row.items || [], expires: c.row.expires_at });
+    if (c.type === "pack") return json(res, 200, { ok: true, type: "pack", name: c.row.pack_name, left: c.row.left, sessions: c.row.sessions, items: c.row.items || [], expires: c.row.expires_at });
+    return json(res, 200, { ok: true, type: "promo", label: c.row.label, pct: c.row.pct, chf: c.row.chf });
   }
   // devis complet : panier + code (carte cadeau ou pack)
-  async function fullQuote(names, code) {
+  async function fullQuote(names, code, voucher) {
     const carte = await carteItems();
+    if (String(voucher || "").trim()) { const q0 = quoteFor(carte, names); return Object.assign(q0, { kind: "voucher", due: 0, voucher: String(voucher).trim().slice(0, 80), giftUse: 0 }); }
     const c = await codeRow(code);
+    if (c && c.type === "promo") return applyPromo(quoteFor(carte, names), carte, names, c.row);
     if (c && c.type === "pack") {
       const sp = splitPack(names, c.row);
       const all = quoteFor(carte, names), qt = quoteFor(carte, sp.rest);
@@ -173,7 +205,7 @@ module.exports = async function handler(req, res) {
   }
   if (action === "quote" && req.method === "POST") {
     if (!ENABLED) return json(res, 200, { enabled: false, kind: "none", due: 0 });
-    const qt = await fullQuote(Array.isArray(b.items) ? b.items : [], b.gift);
+    const qt = await fullQuote(Array.isArray(b.items) ? b.items : [], b.gift, b.voucher);
     return json(res, 200, Object.assign({ enabled: true, noShowPct: PAY.noShowPct, hours: PAY.hours }, qt));
   }
   async function usePack(code, n, resaId, service) {
@@ -188,15 +220,28 @@ module.exports = async function handler(req, res) {
     if (!ENABLED) return json(res, 200, { direct: true });
     const bk = b.booking || {};
     const names = String(bk.service || "").split(" + ").map(function (s) { return s.trim(); }).filter(Boolean);
-    const qt = await fullQuote(names, b.gift);
+    const qt = await fullQuote(names, b.gift, b.voucher);
     const g = qt.giftUse ? await giftRow(b.gift) : null;
-    if ((qt.kind === "none" && !qt.packUse) || qt.unknown) return json(res, 200, { direct: true });
+    if ((qt.kind === "none" && !qt.packUse && !qt.promoCode) || qt.unknown) return json(res, 200, { direct: true });
     if (!bk.terms) return json(res, 400, { error: lang === "en" ? "Please accept the booking conditions." : "Merci d'accepter les conditions de réservation." });
     // 1) bloque la place
     const hold = await bookCall(Object.assign({}, bk, { blogId: blogId, hold: true, lang: lang }));
     if (hold.code !== 200 || !hold.body || !hold.body.ok) return json(res, hold.code || 409, hold.body || { error: "Créneau indisponible" });
     const resaId = String(hold.body.id);
-    const giftSet = qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : (qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {});
+    const giftSet = Object.assign({}, qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {}, qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {}, qt.promoCode ? { promo_code: qt.promoCode, promo_amount: qt.promoOff } : {}, qt.voucher ? { voucher: qt.voucher } : {});
+    // 2-) bon partenaire (BuyClub, DeinDeal…) : déjà payé ailleurs → confirmation directe, sans carte
+    if (qt.kind === "voucher") {
+      const payLine = L.voucher + " " + qt.voucher;
+      const fin = await bookCall({ blogId: blogId, action: "paid", id: resaId, _secret: KEY, payLine: payLine, set: Object.assign({ pay_status: "voucher", pay_amount: 0, pay_currency: "chf", paid_at: new Date().toISOString() }, giftSet) });
+      return json(res, 200, { ok: true, paid: true, id: resaId, staff: hold.body.staff, manage: (fin.body && fin.body.manage) || "", kind: "voucher", payLine: payLine });
+    }
+    // 2+) code promo qui couvre tout (offre 100 % remisée) → confirmation directe
+    if (qt.promoOnly) {
+      await promoCount(qt.promoCode);
+      const payLine = L.promo + " " + qt.promoCode + " (−" + S.chf(qt.promoOff) + ")";
+      const fin = await bookCall({ blogId: blogId, action: "paid", id: resaId, _secret: KEY, payLine: payLine, set: Object.assign({ pay_status: "paid", pay_amount: 0, pay_currency: "chf", paid_at: new Date().toISOString() }, giftSet) });
+      return json(res, 200, { ok: true, paid: true, id: resaId, staff: hold.body.staff, manage: (fin.body && fin.body.manage) || "", kind: "full", payLine: payLine });
+    }
     // 2a) tout couvert par le pack → confirmation immédiate, séance(s) décomptée(s)
     if (qt.kind === "pack") {
       const u = await usePack(qt.packCode, qt.packUse, resaId, names.join(" + "));
@@ -213,7 +258,8 @@ module.exports = async function handler(req, res) {
     }
     // 3) Stripe Checkout sur le compte de l'institut
     const back = BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(String(bk.brandName || brand)) + (lang === "en" ? "&lang=en" : "");
-    const meta = Object.assign({ kind: "booking", blog: blogId, resa: resaId, pay: qt.kind, lang: lang }, qt.giftUse ? { gift: qt.giftCode, giftUse: String(qt.giftUse) } : {}, qt.packUse ? { pack: qt.packCode, packUse: String(qt.packUse) } : {});
+    const meta = Object.assign({ kind: "booking", blog: blogId, resa: resaId, pay: qt.kind, lang: lang }, qt.giftUse ? { gift: qt.giftCode, giftUse: String(qt.giftUse) } : {}, qt.packUse ? { pack: qt.packCode, packUse: String(qt.packUse) } : {}, qt.promoCode ? { promo: qt.promoCode, promoOff: String(qt.promoOff), promoPct: String(qt.promoPct || 0) } : {});
+    if (qt.promoCode) await promoCount(qt.promoCode);
     const common = {
       success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1&s={CHECKOUT_SESSION_ID}",
       customer_email: String(bk.email || ""), metadata: meta, locale: lang === "en" ? "en" : "fr",
@@ -223,7 +269,7 @@ module.exports = async function handler(req, res) {
     if (qt.kind === "card") {
       params = Object.assign({ mode: "setup", payment_method_types: ["card"], setup_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") } }, common);
     } else {
-      const label = (qt.kind === "deposit" ? L.deposit + " " + qt.pct + " % · " : "") + names.join(" + ");
+      const label = (qt.kind === "deposit" ? L.deposit + " " + qt.pct + " % · " : "") + names.join(" + ") + (qt.promoCode ? " · " + qt.promoCode : "");
       params = Object.assign({
         mode: "payment", line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: qt.due, product_data: { name: label.slice(0, 120), description: (brand + " · " + new Date(hold.body.sUtc).toLocaleString(lang === "en" ? "en-GB" : "fr-CH", { timeZone: cfg.tz || "Europe/Zurich", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })).slice(0, 200) } } }],
         payment_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") }
@@ -350,7 +396,7 @@ module.exports = async function handler(req, res) {
     const qt = quoteFor(carte, String(x.service || "").split(" + "));
     let amount = Math.round(parseFloat(b.amount) * 100) || 0;
     if (!amount) amount = x.pay_status === "deposit" ? 0 : Math.round(qt.total * (parseInt(PAY.noShowPct, 10) || 10) / 100);
-    if (x.pay_status === "deposit" || x.pay_status === "paid" || x.pay_status === "pack") {
+    if (x.pay_status === "deposit" || x.pay_status === "paid" || x.pay_status === "pack" || x.pay_status === "voucher") {
       // l'acompte / le paiement est conservé : rien à encaisser
       await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ noshow_at: new Date().toISOString(), noshow_amount: 0, status: "no_show" }) });
       return json(res, 200, { ok: true, kept: x.pay_amount, amount: 0 });
@@ -421,6 +467,10 @@ async function finalize(URL_, KEY, acct, sess) {
       const gc = g.ok && Array.isArray(g.data) && g.data[0];
       if (gc) { const nb = Math.max(0, gc.balance - parseInt(m.giftUse, 10)); await sb(URL_, KEY, "gift_cards?id=eq." + encodeURIComponent(gc.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ balance: nb, status: nb > 0 ? "active" : "used", updated_at: new Date().toISOString() }) }); }
       payLine += " · " + (lang === "en" ? "gift card " : "carte cadeau ") + m.gift + " (" + S.chf(parseInt(m.giftUse, 10)) + ")";
+    }
+    if (m.promo) {
+      const off = parseInt(m.promoOff, 10) || 0, pct = parseInt(m.promoPct, 10) || 0;
+      payLine += " · " + (lang === "en" ? "Promo code " : "Code promo ") + m.promo + " (−" + (pct ? pct + " %" : S.chf(off)) + (sess.mode === "setup" ? (lang === "en" ? ", to apply at the salon" : ", à appliquer au salon") : "") + ")";
     }
     if (m.pack && m.packUse) {
       const pkR = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(m.blog) + "&code=eq." + encodeURIComponent(m.pack) + "&select=*");
