@@ -83,8 +83,8 @@
 (function(){
   var QS=new URLSearchParams(location.search),B=QS.get('b')||'',T=QS.get('t')||'';
   var LANG=(QS.get('lang')||'').toLowerCase();
-  var I18N={fr:{today:"Aujourd'hui",tomorrow:"Demain",sub:"Rendez-vous du jour",live:"En direct",off:"Hors ligne",bad:"Lien invalide",badTxt:"Demande un nouveau lien à la responsable.",none:"Aucun rendez-vous",noneDay:"Journée libre",rdv:"RDV",paid:"Payé",deposit:"Acompte",card:"Carte enregistrée",pack:"Pack · séance",onsite:"À régler sur place",first:"1re visite",dup:"Duo",cancelled:"Annulé",pending:"À confirmer",seats:"pers.",newRdv:"Nouveau rendez-vous",cancelRdv:"Rendez-vous annulé",noStaff:"Sans praticienne",unassigned:"À attribuer",upd:"Mis à jour à",min:"min"},
-   en:{today:"Today",tomorrow:"Tomorrow",sub:"Today's appointments",live:"Live",off:"Offline",bad:"Invalid link",badTxt:"Ask the manager for a new link.",none:"No appointments",noneDay:"Free day",rdv:"appts",paid:"Paid",deposit:"Deposit",card:"Card on file",pack:"Pack · session",onsite:"Pay at the salon",first:"1st visit",dup:"Duo",cancelled:"Cancelled",pending:"To confirm",seats:"ppl",newRdv:"New appointment",cancelRdv:"Appointment cancelled",noStaff:"No therapist",unassigned:"Unassigned",upd:"Updated at",min:"min"}};
+  var I18N={fr:{today:"Aujourd'hui",tomorrow:"Demain",sub:"Rendez-vous du jour",live:"En direct",off:"Hors ligne",bad:"Lien invalide",badTxt:"Demande un nouveau lien à la responsable.",none:"Aucun rendez-vous",noneDay:"Journée libre",rdv:"RDV",paid:"Payé",deposit:"Acompte",card:"Carte enregistrée",pack:"Pack · séance",voucher:"Bon partenaire",promo:"Code",onsite:"À régler sur place",first:"1re visite",dup:"Duo",cancelled:"Annulé",pending:"À confirmer",seats:"pers.",newRdv:"Nouveau rendez-vous",cancelRdv:"Rendez-vous annulé",noStaff:"Sans praticienne",unassigned:"À attribuer",upd:"Mis à jour à",min:"min"},
+   en:{today:"Today",tomorrow:"Tomorrow",sub:"Today's appointments",live:"Live",off:"Offline",bad:"Invalid link",badTxt:"Ask the manager for a new link.",none:"No appointments",noneDay:"Free day",rdv:"appts",paid:"Paid",deposit:"Deposit",card:"Card on file",pack:"Pack · session",voucher:"Partner voucher",promo:"Code",onsite:"Pay at the salon",first:"1st visit",dup:"Duo",cancelled:"Cancelled",pending:"To confirm",seats:"ppl",newRdv:"New appointment",cancelRdv:"Appointment cancelled",noStaff:"No therapist",unassigned:"Unassigned",upd:"Updated at",min:"min"}};
   var L=I18N.fr,DATA=null,DAY=0,known=null,timer=null,TZ='Europe/Zurich';
   function $(id){return document.getElementById(id);}
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -144,7 +144,8 @@
     if(x.status==='cancelled')tags.push('<span class="tag bad">'+L.cancelled+'</span>');
     else{
       if(x.status==='pending')tags.push('<span class="tag warn">'+L.pending+'</span>');
-      tags.push(x.pay==='paid'?'<span class="tag ok">✓ '+L.paid+'</span>':x.pay==='deposit'?'<span class="tag ok">'+L.deposit+'</span>':x.pay==='pack'?'<span class="tag ok">'+L.pack+'</span>':x.pay==='card'?'<span class="tag">'+L.card+'</span>':'<span class="tag warn">'+L.onsite+'</span>');
+      tags.push(x.pay==='paid'?'<span class="tag ok">✓ '+L.paid+'</span>':x.pay==='deposit'?'<span class="tag ok">'+L.deposit+'</span>':x.pay==='voucher'?'<span class="tag ok">'+L.voucher+(x.voucher?' '+esc(x.voucher):'')+'</span>':x.pay==='pack'?'<span class="tag ok">'+L.pack+'</span>':x.pay==='card'?'<span class="tag">'+L.card+'</span>':'<span class="tag warn">'+L.onsite+'</span>');
+      if(x.promo)tags.push('<span class="tag">'+L.promo+' '+esc(x.promo)+'</span>');
       if(x.first)tags.push('<span class="tag new">'+L.first+'</span>');
       if(x.staff.length>1)tags.push('<span class="tag">'+L.dup+'</span>');
     }
