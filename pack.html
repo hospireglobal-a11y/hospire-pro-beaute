@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Packs de séances</title>
+<link rel="icon" href="/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#FCF5F3;--card:#fff;--ink:#4A333A;--muted:#B295A0;--line:#F4E4E8;--rose:#E88FA8;--roseD:#B5567F;--plum:#6E4B57;--vert:#2E9E6B;--rouge:#C9564F}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;padding:20px 16px 40px}
+  .wrap{max-width:520px;margin:0 auto;position:relative}
+  .brand{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(110,75,87,.07);margin-bottom:14px}
+  h1{font-family:'Fraunces',Georgia,serif;font-size:24px;font-weight:600;margin:0 0 6px}
+  p.lead{color:var(--muted);font-size:14px;margin:0 0 16px}
+  label{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 7px}
+  input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;background:#fff;outline:none;color:var(--ink)}
+  input:focus{border-color:var(--rose);box-shadow:0 0 0 3px rgba(232,143,168,.18)}
+  .field{margin-bottom:14px}
+  .pk{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer;background:#fff;display:flex;gap:12px;align-items:flex-start;transition:.15s}
+  .pk.on{border-color:var(--roseD);box-shadow:0 0 0 1px var(--roseD);background:var(--bg)}
+  .pk .n{font-family:'Fraunces',Georgia,serif;font-size:17px;font-weight:600}
+  .pk .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .pk .p{margin-left:auto;text-align:right;white-space:nowrap}
+  .pk .p b{font-family:'Fraunces',Georgia,serif;font-size:20px;color:var(--roseD)}
+  .pk .p small{display:block;font-size:11px;color:var(--muted)}
+  .btn{border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;width:100%;background:linear-gradient(135deg,var(--rose),var(--roseD));color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  .err{color:var(--rouge);font-size:13px;margin:0 0 12px}
+  .hide{display:none}
+  .ok{text-align:center}.ok .big{font-family:'Fraunces',Georgia,serif;font-size:34px;font-weight:700;color:var(--roseD);margin:6px 0}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.14em;background:var(--bg);border:1px dashed var(--rose);border-radius:12px;padding:12px;display:inline-block;margin:8px 0 14px}
+  .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:18px}
+  .lsw{position:absolute;right:0;top:-2px;display:flex;border:1px solid var(--line);border-radius:100px;overflow:hidden;background:#fff}.lsw button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;padding:6px 10px;color:var(--muted);cursor:pointer}.lsw button.on{background:var(--plum);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lsw" id="lsw"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  <div class="brand" id="brand">…</div>
+  <div class="sub" id="sub">Packs de séances</div>
+  <div class="card" id="form">
+    <h1 id="h1">Vos soins préférés, à meilleur prix</h1>
+    <p class="lead" id="lead">Choisissez un pack, payez en ligne et recevez votre code par e-mail. Une séance est décomptée à chaque réservation.</p>
+    <div id="packs"></div>
+    <div class="field" style="margin-top:16px"><label id="lBuyer">Votre nom</label><input id="buyer" autocomplete="name"></div>
+    <div class="field"><label id="lEmail">Votre e-mail</label><input id="email" type="email" autocomplete="email"></div>
+    <div class="field"><label id="lPhone">Votre téléphone</label><input id="phone" type="tel" autocomplete="tel"></div>
+    <div class="err hide" id="err"></div>
+    <button class="btn" id="buy">Payer</button>
+    <div class="foot" id="secure">Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay</div>
+  </div>
+  <div class="card hide" id="done"><div class="ok">
+    <div id="dTitle" style="font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:600">Merci !</div>
+    <div class="big" id="dName"></div>
+    <div id="dSess" style="color:var(--muted);font-size:14px"></div>
+    <div id="dCodeWrap"><div class="code" id="dCode"></div></div>
+    <div id="dTxt" style="color:var(--muted);font-size:14px;line-height:1.7"></div>
+    <a class="btn ghost" id="dBook" style="display:inline-block;width:auto;padding:12px 22px;margin-top:16px;text-decoration:none"></a>
+  </div></div>
+  <div class="card hide" id="off"><p class="lead" id="offTxt" style="margin:0"></p></div>
+  <div class="foot">.HOSPIRE PRO</div>
+</div>
+<script>
+(function(){
+  var QS=new URLSearchParams(location.search),B=QS.get('b')||'',LANG=(QS.get('lang')||'').toLowerCase()==='en'?'en':'fr';
+  var $=function(id){return document.getElementById(id);};
+  var T={fr:{sub:'Packs de séances',h1:'Vos soins préférés, à meilleur prix',lead:'Choisissez un pack, payez en ligne et recevez votre code par e-mail. Une séance est décomptée à chaque réservation.',buyer:'Votre nom',email:'Votre e-mail',phone:'Votre téléphone',pay:'Payer {a}',choose:'Choisir un pack',secure:'Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay',sess:'{n} séances',per:'{a} / séance',valid:'valable {m} mois',
+    errEmail:'Indiquez un e-mail valide.',errPack:'Choisissez un pack.',thanks:'Merci !',yours:'Votre pack a été envoyé à {e}. Indiquez ce code à chaque réservation : une séance est décomptée automatiquement.',book:'Réserver une séance',wait:'Vérification du paiement…',canc:'Paiement annulé. Vous pouvez réessayer.',off:'Les packs ne sont pas encore disponibles en ligne. Contactez-nous directement.',none:'Aucun pack disponible pour le moment.',exp:'Le paiement n’a pas abouti.'},
+  en:{sub:'Session packs',h1:'Your favourite treatments, for less',lead:'Choose a pack, pay online and receive your code by email. One session is deducted at each booking.',buyer:'Your name',email:'Your email',phone:'Your phone',pay:'Pay {a}',choose:'Choose a pack',secure:'Secure payment by Stripe · card, Apple Pay, Google Pay',sess:'{n} sessions',per:'{a} / session',valid:'valid {m} months',
+    errEmail:'Please enter a valid email.',errPack:'Choose a pack.',thanks:'Thank you!',yours:'Your pack has been sent to {e}. Give this code at each booking: one session is deducted automatically.',book:'Book a session',wait:'Checking your payment…',canc:'Payment cancelled. You can try again.',off:'Packs are not available online yet. Please contact us directly.',none:'No pack available at the moment.',exp:'The payment did not go through.'}};
+  var L=T[LANG],PK=null,CFG=null,BRAND='';
+  function chf(c){return (c/100).toLocaleString(LANG==='en'?'en-GB':'fr-CH',{maximumFractionDigits:0})+' CHF';}
+  function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+  function applyTheme(t){try{if(!t||!t.accent)return;var st=document.documentElement.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--rose',dark:'--plum'};Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});}catch(e){}}
+  function renderPacks(){
+    var ps=(CFG&&CFG.packs)||[];
+    if(!ps.length){$('packs').innerHTML='<p class="lead">'+L.none+'</p>';return;}
+    $('packs').innerHTML=ps.map(function(p){return '<div class="pk'+(PK&&PK.id===p.id?' on':'')+'" data-id="'+esc(p.id)+'"><div><div class="n">'+esc(p.name)+'</div><div class="d">'+L.sess.replace('{n}',p.sessions)+' · '+L.valid.replace('{m}',p.months)+(p.items&&p.items.length?' · '+esc(p.items.join(', ')):'')+(p.desc?'<br>'+esc(p.desc):'')+'</div></div><div class="p"><b>'+chf(p.price*100)+'</b><small>'+L.per.replace('{a}',chf(Math.round(p.price*100/p.sessions)))+'</small></div></div>';}).join('');
+  }
+  function paint(){
+    document.documentElement.lang=LANG;document.title=L.sub+(BRAND?' · '+BRAND:'');
+    $('sub').textContent=L.sub;$('h1').textContent=L.h1;$('lead').textContent=L.lead;$('lBuyer').textContent=L.buyer;$('lEmail').textContent=L.email;$('lPhone').textContent=L.phone;$('secure').textContent=L.secure;
+    $('buy').textContent=PK?L.pay.replace('{a}',chf(PK.price*100)):L.choose;
+    document.querySelectorAll('#lsw button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-l')===LANG);});
+    renderPacks();
+  }
+  $('lsw').onclick=function(e){var b=e.target.closest('button');if(!b)return;LANG=b.getAttribute('data-l');L=T[LANG];paint();};
+  $('packs').onclick=function(e){var a=e.target.closest('.pk');if(!a)return;var id=a.getAttribute('data-id');PK=((CFG&&CFG.packs)||[]).filter(function(p){return String(p.id)===id;})[0]||null;paint();};
+  $('buy').onclick=async function(){
+    var err=$('err');err.classList.add('hide');
+    var email=$('email').value.trim();
+    if(!PK){err.textContent=L.errPack;err.classList.remove('hide');return;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err.textContent=L.errEmail;err.classList.remove('hide');return;}
+    var btn=$('buy');btn.disabled=true;
+    try{
+      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'pack',blogId:B,packId:PK.id,buyer:$('buyer').value.trim(),email:email,phone:$('phone').value.trim(),lang:LANG})});
+      var j=await r.json();
+      if(!r.ok||!j.url){err.textContent=j.error||'Erreur';err.classList.remove('hide');btn.disabled=false;return;}
+      var top=false;try{top=window.parent!==window;}catch(e){top=true;}
+      if(top)window.open(j.url,'_top');else location.href=j.url;
+    }catch(e){err.textContent='Erreur réseau';err.classList.remove('hide');btn.disabled=false;}
+  };
+  async function init(){
+    try{var r=await fetch('/api/site?b='+encodeURIComponent(B));var j=await r.json();BRAND=j.name||'';$('brand').textContent=BRAND;applyTheme(j.theme);}catch(e){}
+    try{var r2=await fetch('/api/stripe?action=status&b='+encodeURIComponent(B));CFG=await r2.json();}catch(e){CFG={enabled:false};}
+    var pre=QS.get('pack');if(pre&&CFG&&CFG.packs){PK=CFG.packs.filter(function(p){return String(p.id)===pre;})[0]||null;}
+    paint();
+    if(QS.get('s')&&QS.get('paid')){$('form').classList.add('hide');$('done').classList.remove('hide');$('dTitle').textContent=L.wait;$('dCodeWrap').style.display='none';$('dBook').style.display='none';
+      for(var i=0;i<8;i++){try{var r3=await fetch('/api/stripe?action=session&b='+encodeURIComponent(B)+'&s='+encodeURIComponent(QS.get('s')));var k=await r3.json();}catch(e){k={}}
+        if(k.state==='paid'&&k.code){$('dTitle').textContent=L.thanks;$('dName').textContent=k.name||'';$('dSess').textContent=L.sess.replace('{n}',k.sessions||'');$('dCode').textContent=k.code;$('dCodeWrap').style.display='';$('dTxt').textContent=L.yours.replace('{e}',QS.get('e')||'');
+          var bk=$('dBook');bk.textContent=L.book;bk.href='/reserver.html?b='+encodeURIComponent(B)+'&v=beauty&name='+encodeURIComponent(BRAND)+'&gift='+encodeURIComponent(k.code)+(LANG==='en'?'&lang=en':'');bk.style.display='inline-block';return;}
+        if(k.state==='expired'){$('dTitle').textContent=L.exp;return;}
+        await new Promise(function(r){setTimeout(r,2500);});}
+      return;}
+    if(QS.get('cancelled')){$('err').textContent=L.canc;$('err').classList.remove('hide');}
+    if(!CFG||!CFG.enabled){$('form').classList.add('hide');$('off').classList.remove('hide');$('offTxt').textContent=L.off;return;}
+  }
+  init();
+})();
+</script>
+</body>
+</html>
