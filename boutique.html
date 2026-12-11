@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boutique</title>
+<link rel="icon" href="/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#FCF5F3;--card:#fff;--ink:#4A333A;--muted:#B295A0;--line:#F4E4E8;--rose:#E88FA8;--roseD:#B5567F;--plum:#6E4B57;--vert:#2E9E6B;--rouge:#C9564F}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;padding:20px 16px 40px}
+  .wrap{max-width:520px;margin:0 auto;position:relative}
+  .brand{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(110,75,87,.07);margin-bottom:14px}
+  h1{font-family:'Fraunces',Georgia,serif;font-size:24px;font-weight:600;margin:0 0 6px}
+  p.lead{color:var(--muted);font-size:14px;margin:0 0 16px}
+  label{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 7px}
+  input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;background:#fff;outline:none;color:var(--ink)}
+  input:focus{border-color:var(--rose);box-shadow:0 0 0 3px rgba(232,143,168,.18)}
+  .field{margin-bottom:14px}
+  .pk{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer;background:#fff;display:flex;gap:12px;align-items:flex-start;transition:.15s}
+  .pk.on{border-color:var(--roseD);box-shadow:0 0 0 1px var(--roseD);background:var(--bg)}
+  .pk .n{font-family:'Fraunces',Georgia,serif;font-size:17px;font-weight:600}
+  .pk .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .pk .p{margin-left:auto;text-align:right;white-space:nowrap}
+  .pk .p b{font-family:'Fraunces',Georgia,serif;font-size:20px;color:var(--roseD)}
+  .pk .p small{display:block;font-size:11px;color:var(--muted)}
+  .qty{display:flex;align-items:center;gap:6px;margin-top:6px;justify-content:flex-end}.qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;font:inherit;font-size:16px;cursor:pointer;color:var(--ink)}.qty span{min-width:18px;text-align:center;font-weight:600}
+  .pk.on{cursor:default}
+  .btn{border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;width:100%;background:linear-gradient(135deg,var(--rose),var(--roseD));color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  .err{color:var(--rouge);font-size:13px;margin:0 0 12px}
+  .hide{display:none}
+  .ok{text-align:center}.ok .big{font-family:'Fraunces',Georgia,serif;font-size:34px;font-weight:700;color:var(--roseD);margin:6px 0}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.14em;background:var(--bg);border:1px dashed var(--rose);border-radius:12px;padding:12px;display:inline-block;margin:8px 0 14px}
+  .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:18px}
+  .lsw{position:absolute;right:0;top:-2px;display:flex;border:1px solid var(--line);border-radius:100px;overflow:hidden;background:#fff}.lsw button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;padding:6px 10px;color:var(--muted);cursor:pointer}.lsw button.on{background:var(--plum);color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lsw" id="lsw"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  <div class="brand" id="brand">…</div>
+  <div class="sub" id="sub">Boutique</div>
+  <div class="card" id="form">
+    <h1 id="h1">Nos produits</h1>
+    <p class="lead" id="lead">Commandez en ligne, retirez au salon. Nous vous écrivons dès que votre commande est prête.</p>
+    <div id="packs"></div>
+    <div id="cartSum" style="display:flex;justify-content:space-between;font-weight:600;margin:6px 0 14px;font-size:15px"><span id="lTotal">Total</span><span id="total">0 CHF</span></div>
+    <div class="field"><label id="lBuyer">Votre nom</label><input id="buyer" autocomplete="name"></div>
+    <div class="field"><label id="lEmail">Votre e-mail</label><input id="email" type="email" autocomplete="email"></div>
+    <div class="field"><label id="lPhone">Votre téléphone</label><input id="phone" type="tel" autocomplete="tel"></div>
+    <div class="field"><label id="lNote">Message (optionnel)</label><input id="note" maxlength="200"></div>
+    <div class="err hide" id="err"></div>
+    <button class="btn" id="buy">Payer</button>
+    <div class="foot" id="secure">Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay</div>
+  </div>
+  <div class="card hide" id="done"><div class="ok">
+    <div id="dTitle" style="font-family:'Fraunces',Georgia,serif;font-size:22px;font-weight:600">Merci !</div>
+    <div class="big" id="dName"></div>
+    <div id="dSess" style="color:var(--muted);font-size:14px"></div>
+    <div id="dCodeWrap"><div class="code" id="dCode"></div></div>
+    <div id="dItems" style="text-align:left;font-size:14px;margin:6px 0 10px"></div>
+    <div id="dTxt" style="color:var(--muted);font-size:14px;line-height:1.7"></div>
+    <a class="btn ghost" id="dBook" style="display:inline-block;width:auto;padding:12px 22px;margin-top:16px;text-decoration:none"></a>
+  </div></div>
+  <div class="card hide" id="off"><p class="lead" id="offTxt" style="margin:0"></p></div>
+  <div class="foot">.HOSPIRE PRO</div>
+</div>
+<script>
+(function(){
+  var QS=new URLSearchParams(location.search),B=QS.get('b')||'',LANG=(QS.get('lang')||'').toLowerCase()==='en'?'en':'fr';
+  var $=function(id){return document.getElementById(id);};
+  var T={fr:{sub:'Boutique',h1:'Nos produits',lead:'Commandez en ligne, retirez au salon. Nous vous écrivons dès que votre commande est prête.',buyer:'Votre nom',email:'Votre e-mail',phone:'Votre téléphone',note:'Message (optionnel)',total:'Total',pay:'Payer {a}',choose:'Choisissez vos produits',secure:'Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay · retrait au salon',
+    errEmail:'Indiquez un e-mail valide.',errCart:'Ajoutez au moins un produit.',thanks:'Merci !',order:'Commande {n}',yours:'Votre commande est payée. Un e-mail de confirmation a été envoyé à {e}. Nous vous écrivons dès qu’elle est prête à retirer au salon.',wait:'Vérification du paiement…',canc:'Paiement annulé. Vous pouvez réessayer.',off:'La boutique n’est pas encore disponible en ligne. Contactez-nous directement.',none:'Aucun produit disponible pour le moment.',exp:'Le paiement n’a pas abouti.'},
+  en:{sub:'Shop',h1:'Our products',lead:'Order online, pick up at the salon. We email you as soon as your order is ready.',buyer:'Your name',email:'Your email',phone:'Your phone',note:'Message (optional)',total:'Total',pay:'Pay {a}',choose:'Choose your products',secure:'Secure payment by Stripe · card, Apple Pay, Google Pay · pickup at the salon',
+    errEmail:'Please enter a valid email.',errCart:'Add at least one product.',thanks:'Thank you!',order:'Order {n}',yours:'Your order is paid. A confirmation email was sent to {e}. We will email you as soon as it is ready for pickup at the salon.',wait:'Checking your payment…',canc:'Payment cancelled. You can try again.',off:'The shop is not available online yet. Please contact us directly.',none:'No product available at the moment.',exp:'The payment did not go through.'}};
+  var L=T[LANG],CART={},CFG=null,BRAND='';
+  function chf(c){return (c/100).toLocaleString(LANG==='en'?'en-GB':'fr-CH',{maximumFractionDigits:2})+' CHF';}
+  function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+  function applyTheme(t){try{if(!t||!t.accent)return;var st=document.documentElement.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--rose',dark:'--plum'};Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});}catch(e){}}
+  function total(){var t=0;((CFG&&CFG.products)||[]).forEach(function(p){t+=(CART[p.id]||0)*p.price*100;});return t;}
+  function renderProducts(){
+    var ps=(CFG&&CFG.products)||[];
+    if(!ps.length){$('packs').innerHTML='<p class="lead">'+L.none+'</p>';return;}
+    var cats=[];ps.forEach(function(p){var c=p.cat||'';if(cats.indexOf(c)<0)cats.push(c);});
+    $('packs').innerHTML=cats.map(function(c){return (c?'<div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:10px 0 6px">'+esc(c)+'</div>':'')+ps.filter(function(p){return (p.cat||'')===c;}).map(function(p){var q=CART[p.id]||0;return '<div class="pk'+(q?' on':'')+'" data-id="'+esc(p.id)+'"><div><div class="n">'+esc(p.name)+'</div>'+(p.desc?'<div class="d">'+esc(p.desc)+'</div>':'')+'</div><div class="p"><b>'+chf(p.price*100)+'</b><div class="qty"><button type="button" data-d="-1">−</button><span>'+q+'</span><button type="button" data-d="1">+</button></div></div></div>';}).join('');}).join('');
+    $('total').textContent=chf(total());
+  }
+  function paint(){
+    document.documentElement.lang=LANG;document.title=L.sub+(BRAND?' · '+BRAND:'');
+    $('sub').textContent=L.sub;$('h1').textContent=L.h1;$('lead').textContent=L.lead;$('lBuyer').textContent=L.buyer;$('lEmail').textContent=L.email;$('lPhone').textContent=L.phone;$('lNote').textContent=L.note;$('lTotal').textContent=L.total;$('secure').textContent=L.secure;
+    var t=total();$('buy').textContent=t?L.pay.replace('{a}',chf(t)):L.choose;
+    document.querySelectorAll('#lsw button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-l')===LANG);});
+    renderProducts();
+  }
+  $('lsw').onclick=function(e){var b=e.target.closest('button');if(!b)return;LANG=b.getAttribute('data-l');L=T[LANG];paint();};
+  $('packs').onclick=function(e){var b=e.target.closest('button[data-d]');if(!b)return;var id=b.closest('.pk').getAttribute('data-id');CART[id]=Math.max(0,Math.min(20,(CART[id]||0)+parseInt(b.getAttribute('data-d'),10)));paint();};
+  $('buy').onclick=async function(){
+    var err=$('err');err.classList.add('hide');
+    var email=$('email').value.trim();var items=Object.keys(CART).filter(function(k){return CART[k]>0;}).map(function(k){return {id:k,qty:CART[k]};});
+    if(!items.length){err.textContent=L.errCart;err.classList.remove('hide');return;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err.textContent=L.errEmail;err.classList.remove('hide');return;}
+    var btn=$('buy');btn.disabled=true;
+    try{
+      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'order',blogId:B,items:items,buyer:$('buyer').value.trim(),email:email,phone:$('phone').value.trim(),note:$('note').value.trim(),lang:LANG})});
+      var j=await r.json();
+      if(!r.ok||!j.url){err.textContent=j.error||'Erreur';err.classList.remove('hide');btn.disabled=false;return;}
+      var top=false;try{top=window.parent!==window;}catch(e){top=true;}
+      if(top)window.open(j.url,'_top');else location.href=j.url;
+    }catch(e){err.textContent='Erreur réseau';err.classList.remove('hide');btn.disabled=false;}
+  };
+  async function init(){
+    try{var r=await fetch('/api/site?b='+encodeURIComponent(B));var j=await r.json();BRAND=j.name||'';$('brand').textContent=BRAND;applyTheme(j.theme);}catch(e){}
+    try{var r2=await fetch('/api/stripe?action=status&b='+encodeURIComponent(B));CFG=await r2.json();}catch(e){CFG={enabled:false};}
+    paint();
+    if(QS.get('s')&&QS.get('paid')){$('form').classList.add('hide');$('done').classList.remove('hide');$('dTitle').textContent=L.wait;$('dCodeWrap').style.display='none';$('dBook').style.display='none';
+      for(var i=0;i<8;i++){try{var r3=await fetch('/api/stripe?action=session&b='+encodeURIComponent(B)+'&s='+encodeURIComponent(QS.get('s')));var k=await r3.json();}catch(e){k={}}
+        if(k.state==='paid'&&k.number){$('dTitle').textContent=L.thanks;$('dName').textContent=chf(k.amount||0);$('dSess').textContent=L.order.replace('{n}',k.number);$('dItems').innerHTML=(k.items||[]).map(function(it){return '<div style="display:flex;justify-content:space-between"><span>'+esc(it.name)+' × '+it.qty+'</span><span>'+chf(it.price*100*it.qty)+'</span></div>';}).join('');$('dTxt').textContent=L.yours.replace('{e}',QS.get('e')||'');return;}
+        if(k.state==='expired'){$('dTitle').textContent=L.exp;return;}
+        await new Promise(function(r){setTimeout(r,2500);});}
+      return;}
+    if(QS.get('cancelled')){$('err').textContent=L.canc;$('err').classList.remove('hide');}
+    if(!CFG||!CFG.enabled){$('form').classList.add('hide');$('off').classList.remove('hide');$('offTxt').textContent=L.off;return;}
+  }
+  init();
+})();
+</script>
+</body>
+</html>
