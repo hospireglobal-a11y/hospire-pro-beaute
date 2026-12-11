@@ -1335,6 +1335,17 @@
     <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px">La cliente saisit le code à la réservation (même champ que la carte cadeau). Remise en % ou en CHF sur tout le panier, ou sur certains soins. Pour un soin payé au salon (carte en garantie), la remise est notée sur le RDV et appliquée à la caisse. Les bons partenaires (BuyClub, DeinDeal…) ont leur propre champ « n° de bon » : aucun code à créer.</div>
     <div id="cf_promos"></div>
     <button class="btn ghost sm" onclick="promoAdd()" style="margin-top:8px">+ Ajouter un code</button>
+    <div style="border-top:1px solid var(--line);margin:14px 0 10px"></div>
+    <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px">Boutique · produits</div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px">Vendus en ligne, payés d'avance, <b>retrait au salon</b>. Tu reçois un e-mail à chaque commande ; marque-la « prête » ici pour prévenir la cliente, puis « retirée ».</div>
+    <div id="cf_products"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+      <button class="btn ghost sm" onclick="productAdd()">+ Ajouter un produit</button>
+      <input id="cf_shopLink" readonly style="flex:1;min-width:200px;font-size:12.5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted)">
+      <button class="btn ghost sm" onclick="shopLinkCopy()">Copier le lien boutique</button>
+      <button class="btn ghost sm" onclick="orderList()">Commandes</button>
+    </div>
+    <div id="cf_orderList" style="margin-top:10px"></div>
     <div id="cf_payRes" style="font-size:12px;margin-top:6px"></div>
   </div>
   <div id="cf_equipeBox" style="display:none;margin:2px 0 16px;padding:14px;border:1px solid var(--line);border-radius:14px">
@@ -1772,6 +1783,28 @@ window.promoSet=function(i,k,v){var p=window.__cfPromos[i];if(!p)return;p[k]=(k=
 window.promoItems=function(i,sel){var p=window.__cfPromos[i];if(!p)return;p.items=[].slice.call(sel.selectedOptions).map(function(o){return o.value;});};
 window.promoAdd=function(){if(!window.__cfPromos)window.__cfPromos=[];window.__cfPromos.push({code:'',label:'',pct:10,chf:0,items:[],maxUses:0,used:0,expires:'',off:false});_promosRender();};
 window.promoDel=function(i){if(!confirm('Supprimer ce code promo ?'))return;window.__cfPromos.splice(i,1);_promosRender();};
+/* Boutique : resa_config.data.products[] = {id,name,price,desc,cat,off} ; commandes dans la table orders. */
+window.__cfProducts=null;
+function _productsRender(){var box=document.getElementById('cf_products');if(!box)return;var P=window.__cfProducts||[];
+  if(!P.length){box.innerHTML='<div style="font-size:12px;color:var(--muted)">Aucun produit pour l\'instant.</div>';return;}
+  box.innerHTML=P.map(function(p,i){return '<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px'+(p.off?';opacity:.6':'')+'"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'+
+    '<div class="field" style="flex:2;min-width:160px;margin:0"><label>Produit</label><input value="'+_esc(p.name||'')+'" oninput="productSet('+i+',\'name\',this.value)"></div>'+
+    '<div class="field" style="width:90px;margin:0"><label>Prix CHF</label><input type="number" min="0" value="'+(parseInt(p.price,10)||0)+'" oninput="productSet('+i+',\'price\',this.value)"></div>'+
+    '<div class="field" style="flex:1;min-width:120px;margin:0"><label>Catégorie</label><input value="'+_esc(p.cat||'')+'" placeholder="Soins visage, Huiles…" oninput="productSet('+i+',\'cat\',this.value)"></div>'+
+    '<button class="btn ghost sm" onclick="productSet('+i+',\'off\',!'+(!!p.off)+')">'+(p.off?'Masqué':'Visible')+'</button><button class="btn ghost sm" onclick="productDel('+i+')">✕</button></div>'+
+    '<div class="field" style="margin:8px 0 0"><label>Description courte</label><input value="'+_esc(p.desc||'')+'" maxlength="140" oninput="productSet('+i+',\'desc\',this.value)"></div></div>';}).join('');}
+window.productSet=function(i,k,v){var p=window.__cfProducts[i];if(!p)return;p[k]=k==='price'?(parseInt(v,10)||0):v;if(k==='off')_productsRender();};
+window.productAdd=function(){if(!window.__cfProducts)window.__cfProducts=[];window.__cfProducts.push({id:'pr'+Date.now().toString(36),name:'',price:0,desc:'',cat:'',off:false});_productsRender();};
+window.productDel=function(i){if(!confirm('Supprimer ce produit ?'))return;window.__cfProducts.splice(i,1);_productsRender();};
+window.shopLinkCopy=function(){var i=document.getElementById('cf_shopLink');i.select();try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand('copy');}var r=document.getElementById('cf_payRes');r.style.color='var(--vert)';r.textContent='✓ Lien copié — à mettre sur ton site ou en story.';};
+window.orderList=async function(){var box=document.getElementById('cf_orderList');box.innerHTML='<span style="font-size:12px;color:var(--muted)">Chargement…</span>';var j=await _stripeApi({action:'orderList'});
+  if(j.error){box.innerHTML='<span style="font-size:12px;color:var(--rouge)">'+_esc(j.error)+'</span>';return;}
+  var L=j.orders||[];if(!L.length){box.innerHTML='<span style="font-size:12px;color:var(--muted)">Aucune commande pour l\'instant.</span>';return;}
+  var chf=function(c){return (c/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};var ST={to_prepare:'<span style="color:var(--rouge)">à préparer</span>',ready:'<span style="color:var(--vert)">prête</span>',picked:'<span style="color:var(--muted)">retirée</span>',cancelled:'<span style="color:var(--muted)">annulée</span>'};
+  box.innerHTML='<div style="font-size:12.5px;line-height:1.6;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px">'+L.map(function(o){var items=(o.items||[]).map(function(it){return _esc(it.name)+' ×'+it.qty;}).join(', ');
+    return '<div style="border-bottom:1px solid var(--line);padding:5px 0"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center"><span><b>'+_esc(o.number)+'</b> · '+chf(o.amount)+' · '+_esc(o.buyer_name||o.buyer_email||'')+(o.buyer_phone?' · '+_esc(o.buyer_phone):'')+(o.created_at?' · '+new Date(o.created_at).toLocaleDateString('fr-CH'):'')+'</span><span style="white-space:nowrap">'+(ST[o.status]||_esc(o.status))+(o.status==='to_prepare'?' <button class="btn ghost sm" style="padding:3px 8px" onclick="orderStatus(\''+_esc(o.id)+'\',\'ready\')">Prête → prévenir</button>':'')+(o.status==='ready'?' <button class="btn ghost sm" style="padding:3px 8px" onclick="orderStatus(\''+_esc(o.id)+'\',\'picked\')">Retirée</button>':'')+'</span></div><div style="color:var(--muted)">'+items+(o.note?' · « '+_esc(o.note)+' »':'')+'</div></div>';}).join('')+'</div>';
+};
+window.orderStatus=async function(id,st){var j=await _stripeApi({action:'orderStatus',id:id,status:st});var r=document.getElementById('cf_payRes');if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;}else{r.style.color='var(--vert)';r.textContent=st==='ready'?'✓ Commande prête — la cliente est prévenue par e-mail.':'✓ Commande retirée.';}orderList();};
 window.packUse=async function(code){if(!confirm('Décompter une séance du pack '+code+' (visite au salon) ?'))return;var j=await _stripeApi({action:'packUse',code:code});var r=document.getElementById('cf_payRes');if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;}else{r.style.color='var(--vert)';r.textContent='✓ Séance décomptée — reste '+j.left+'/'+j.sessions+'.';}packList();};
 window.packVoid=async function(code){if(!confirm('Annuler définitivement le pack '+code+' ?'))return;await _stripeApi({action:'packVoid',code:code});packList();};
 (function(){var qp=new URLSearchParams(location.search);if(qp.get('stripe')){window.addEventListener('load',function(){setTimeout(async function(){try{var j=await _stripeApi({action:'connectStatus'});var m=qp.get('stripe')==='done'&&j.enabled?'✓ Stripe connecté : tes clientes peuvent payer en ligne.':'Inscription Stripe à terminer : ouvre ⚙ Configuration des réservations → Paiements en ligne.';if(window.hpToast)hpToast(m);else alert(m);}catch(e){}history.replaceState(null,'',location.pathname);},1500);});}})();
@@ -3870,6 +3903,7 @@ window.openResaConfig=async function(){
     document.getElementById('cf_giftLink').value=location.origin+'/cadeau.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_giftList').innerHTML='';stripeStatus(false);
     window.__cfPacks=JSON.parse(JSON.stringify(Array.isArray(window.__resaCfg.packs)?window.__resaCfg.packs:[]));document.getElementById('cf_packLink').value=location.origin+'/pack.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_packList').innerHTML='';
     window.__cfPromos=JSON.parse(JSON.stringify(Array.isArray(window.__resaCfg.promos)?window.__resaCfg.promos:[]));
+    window.__cfProducts=JSON.parse(JSON.stringify(Array.isArray(window.__resaCfg.products)?window.__resaCfg.products:[]));document.getElementById('cf_shopLink').value=location.origin+'/boutique.html?b='+encodeURIComponent(window.currentBlog||'');document.getElementById('cf_orderList').innerHTML='';_productsRender();
     (async function(){if((!window.__site||!(__site.carte||[]).length)&&window.loadSite){try{await window.loadSite();}catch(e){}}_packsRender();_promosRender();})();}}
   renderCfTables();renderCfHours();
   document.getElementById('cf_res').textContent='';
@@ -3928,7 +3962,9 @@ window.saveResaConfig=async function(){
     else if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs;
     if(Array.isArray(window.__cfPromos))window.__resaCfg.promos=window.__cfPromos.filter(function(p){return p&&_cleanStr(p.code);}).map(function(p){return {code:String(p.code).toUpperCase().replace(/\s+/g,''),label:_cleanStr(p.label),pct:Math.min(100,Math.max(0,parseInt(p.pct,10)||0)),chf:Math.max(0,parseInt(p.chf,10)||0),items:Array.isArray(p.items)?p.items:[],maxUses:Math.max(0,parseInt(p.maxUses,10)||0),used:parseInt(p.used,10)||0,expires:p.expires||'',off:!!p.off};});
     else if(prevCfg.promos)window.__resaCfg.promos=prevCfg.promos;
-  } else { if(prevCfg.pay)window.__resaCfg.pay=prevCfg.pay; if(prevCfg.giftAmounts)window.__resaCfg.giftAmounts=prevCfg.giftAmounts; if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs; if(prevCfg.promos)window.__resaCfg.promos=prevCfg.promos; }
+    if(Array.isArray(window.__cfProducts))window.__resaCfg.products=window.__cfProducts.filter(function(p){return p&&_cleanStr(p.name);}).map(function(p){return {id:p.id||('pr'+Date.now().toString(36)),name:_cleanStr(p.name),price:Math.max(0,parseInt(p.price,10)||0),desc:_cleanStr(p.desc).slice(0,140),cat:_cleanStr(p.cat),off:!!p.off};});
+    else if(prevCfg.products)window.__resaCfg.products=prevCfg.products;
+  } else { if(prevCfg.pay)window.__resaCfg.pay=prevCfg.pay; if(prevCfg.giftAmounts)window.__resaCfg.giftAmounts=prevCfg.giftAmounts; if(prevCfg.packs)window.__resaCfg.packs=prevCfg.packs; if(prevCfg.promos)window.__resaCfg.promos=prevCfg.promos; if(prevCfg.products)window.__resaCfg.products=prevCfg.products; }
   if(_isBeauty()&&window.__cfRooms){window.__resaCfg.rooms=window.__cfRooms.filter(function(r){return r&&_cleanStr(r.name);}).map(function(r){return {id:r.id,name:_cleanStr(r.name),cap:Math.max(1,parseInt(r.cap,10)||1)};});}
   else if(prevCfg.rooms)window.__resaCfg.rooms=prevCfg.rooms;
   if(_isBeauty())window.__resaCfg.mode='beauty';
