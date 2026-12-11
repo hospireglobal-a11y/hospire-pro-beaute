@@ -87,6 +87,8 @@ module.exports = async function handler(req, res) {
     const ps = (Array.isArray(cfg.promos) ? cfg.promos : []).map(function (x) { return (x && String(x.code).toUpperCase() === String(code).toUpperCase()) ? Object.assign({}, x, { used: (parseInt(x.used, 10) || 0) + 1 }) : x; });
     await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: Object.assign({}, cfg, { promos: ps }) }) });
   }
+  const PRODUCTS = (Array.isArray(cfg.products) ? cfg.products : []).filter(function (p) { return p && p.id && p.name; });
+  function pubProduct(p) { return { id: String(p.id), name: p.name, price: parseInt(p.price, 10) || 0, desc: p.desc || "", cat: p.cat || "" }; }
   function pubPack(p) { return { id: String(p.id), name: p.name, sessions: parseInt(p.sessions, 10) || 1, price: parseInt(p.price, 10) || 0, months: parseInt(p.months, 10) || 12, items: Array.isArray(p.items) ? p.items : [], desc: p.desc || "" }; }
   const brand = String(cfg.name || "").trim() || "L'institut";
   const reqL = String(b.lang || q.lang || "").toLowerCase();
@@ -96,18 +98,18 @@ module.exports = async function handler(req, res) {
     payDeposit: function (p) { return p + "% deposit paid online, balance at the salon"; }, payFull: "Paid online", payCard: "Card registered as guarantee", payGift: "Paid with gift card",
     giftSubj: "Your gift card", giftTo: "You've received a gift card",
     payPack: function (n, used, tot, left) { return "Pack " + n + " · session " + used + "/" + tot + " used · " + left + " left"; }, packSubj: "Your session pack",
-    voucher: "Partner voucher", promo: "Promo code", promoSalon: "to apply at the salon"
+    voucher: "Partner voucher", promo: "Promo code", promoSalon: "to apply at the salon", order: "Order"
   } : {
     deposit: "Acompte", full: "Paiement", card: "Carte en garantie", gift: "Carte cadeau", noShow: "Frais de non-présentation", refund: "Remboursement",
     payDeposit: function (p) { return "Acompte de " + p + " % payé en ligne, solde au salon"; }, payFull: "Payé en ligne", payCard: "Carte enregistrée en garantie", payGift: "Payé avec une carte cadeau",
     giftSubj: "Votre carte cadeau", giftTo: "Vous avez reçu une carte cadeau",
     payPack: function (n, used, tot, left) { return "Pack " + n + " · séance " + used + "/" + tot + " utilisée · reste " + left; }, packSubj: "Votre pack de séances",
-    voucher: "Bon partenaire", promo: "Code promo", promoSalon: "à appliquer au salon"
+    voucher: "Bon partenaire", promo: "Code promo", promoSalon: "à appliquer au salon", order: "Commande"
   };
 
   // ---------- Public ----------
   if (action === "status" && req.method === "GET") {
-    return json(res, 200, { enabled: ENABLED, live: S.live(), pay: { mode: PAY.mode, depositPct: PAY.depositPct, noShowPct: PAY.noShowPct, hours: PAY.hours, terms: PAY.terms || "" }, giftAmounts: Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500], packs: PACKS.filter(function (p) { return !p.off; }).map(pubPack) });
+    return json(res, 200, { enabled: ENABLED, live: S.live(), pay: { mode: PAY.mode, depositPct: PAY.depositPct, noShowPct: PAY.noShowPct, hours: PAY.hours, terms: PAY.terms || "" }, giftAmounts: Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500], packs: PACKS.filter(function (p) { return !p.off; }).map(pubPack), products: PRODUCTS.filter(function (p) { return !p.off; }).map(pubProduct) });
   }
 
   // carte + règle de paiement pour un panier
@@ -343,6 +345,24 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: true, url: ss.data.url });
   }
 
+  if (action === "order" && req.method === "POST") {
+    if (!ENABLED) return json(res, 400, { error: lang === "en" ? "The shop is not available online yet." : "La boutique n'est pas encore disponible en ligne." });
+    const email = String(b.email || "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: lang === "en" ? "A valid email is required." : "Un e-mail valide est requis." });
+    const cart = (Array.isArray(b.items) ? b.items : []).map(function (it) { const p = PRODUCTS.filter(function (x) { return String(x.id) === String(it.id) && !x.off; }).map(pubProduct)[0]; const q = Math.min(20, Math.max(0, parseInt(it.qty, 10) || 0)); return p && q && p.price > 0 ? { id: p.id, name: p.name, price: p.price, qty: q } : null; }).filter(Boolean);
+    if (!cart.length) return json(res, 400, { error: lang === "en" ? "Your basket is empty." : "Votre panier est vide." });
+    const meta = { kind: "order", blog: blogId, lang: lang, buyer: String(b.buyer || "").slice(0, 80), phone: String(b.phone || "").slice(0, 40), note: String(b.note || "").slice(0, 200), cart: JSON.stringify(cart.map(function (c) { return [c.id, c.qty]; })).slice(0, 450) };
+    const back = BASE_URL + "/boutique.html?b=" + encodeURIComponent(blogId) + (lang === "en" ? "&lang=en" : "");
+    const ss = await S.call("POST", "/v1/checkout/sessions", {
+      mode: "payment", customer_email: email, locale: lang === "en" ? "en" : "fr", metadata: meta,
+      line_items: cart.map(function (c) { return { quantity: c.qty, price_data: { currency: "chf", unit_amount: c.price * 100, product_data: { name: c.name.slice(0, 120), description: (brand + " · " + (lang === "en" ? "pickup at the salon" : "retrait au salon")).slice(0, 200) } } }; }),
+      payment_intent_data: { metadata: meta, description: brand + " · " + L.order },
+      success_url: back + "&paid=1&e=" + encodeURIComponent(email) + "&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
+    }, { account: ACCT });
+    if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
+    return json(res, 200, { ok: true, url: ss.data.url });
+  }
+
   // ---------- Propriétaire ----------
   if (!b.token) return json(res, 401, { error: "Session requise" });
   try {
@@ -421,6 +441,21 @@ module.exports = async function handler(req, res) {
     await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ refund_amount: (x.refund_amount || 0) + rf.data.amount, refunded_at: new Date().toISOString() }) });
     return json(res, 200, { ok: true, amount: rf.data.amount });
   }
+  if (action === "orderList") {
+    const g = await sb(URL_, KEY, "orders?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,number,items,amount,status,buyer_name,buyer_email,buyer_phone,note,lang,created_at,ready_at,picked_at&order=created_at.desc&limit=500");
+    return json(res, 200, { ok: true, orders: g.ok ? g.data : [] });
+  }
+  if (action === "orderStatus") {
+    const st = String(b.status || ""); if (["to_prepare", "ready", "picked", "cancelled"].indexOf(st) < 0) return json(res, 400, { error: "Statut inconnu" });
+    const oR = await sb(URL_, KEY, "orders?id=eq." + encodeURIComponent(String(b.id)) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
+    const o = oR.ok && Array.isArray(oR.data) && oR.data[0];
+    if (!o) return json(res, 404, { error: "Commande introuvable" });
+    const set = { status: st, updated_at: new Date().toISOString() };
+    if (st === "ready") set.ready_at = new Date().toISOString(); if (st === "picked") set.picked_at = new Date().toISOString();
+    await sb(URL_, KEY, "orders?id=eq." + encodeURIComponent(o.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(set) });
+    if (st === "ready" && !o.ready_at) await sendOrderEmail(Object.assign({}, o, { brand: brand, replyTo: cfg.email || "", blog: blogId, address: cfg.address || "", phone: cfg.phone || "" }), "ready");
+    return json(res, 200, { ok: true, status: st });
+  }
   if (action === "packList") {
     const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,pack_name,sessions,left,amount,status,buyer_name,buyer_email,buyer_phone,expires_at,created_at,log&order=created_at.desc&limit=500");
     return json(res, 200, { ok: true, packs: g.ok ? g.data : [] });
@@ -484,6 +519,23 @@ async function finalize(URL_, KEY, acct, sess) {
     }
     const fin = await bookCall({ blogId: m.blog, action: "paid", id: x.id, _secret: KEY, payLine: payLine, set: set });
     return { id: x.id, manage: (fin.body && fin.body.manage) || "", payLine: payLine };
+  }
+  if (m.kind === "order") {
+    if (sess.payment_status !== "paid") return { pending: true };
+    const ex = await sb(URL_, KEY, "orders?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,number,amount");
+    if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, number: ex.data[0].number, amount: ex.data[0].amount };
+    const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
+    const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
+    const prods = Array.isArray(cfg.products) ? cfg.products : [];
+    let pairs = []; try { pairs = JSON.parse(m.cart || "[]"); } catch (e) { pairs = []; }
+    const items = pairs.map(function (pr) { const p = prods.filter(function (x) { return x && String(x.id) === String(pr[0]); })[0]; return p ? { id: String(p.id), name: p.name, price: parseInt(p.price, 10) || 0, qty: parseInt(pr[1], 10) || 1 } : null; }).filter(Boolean);
+    const number = "C" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + giftCode().slice(0, 4);
+    const row = { blog_id: m.blog, number: number, items: items, amount: sess.amount_total, currency: sess.currency || "chf", status: "to_prepare", buyer_name: m.buyer || "", buyer_email: sess.customer_details && sess.customer_details.email || sess.customer_email || "", buyer_phone: m.phone || "", note: m.note || "", lang: lang, stripe_session: sess.id, stripe_pi: sess.payment_intent || null };
+    const ins = await sb(URL_, KEY, "orders", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+    if (!ins.ok) return { error: "commande non créée" };
+    const full = Object.assign({}, row, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog, address: cfg.address || "", phone: cfg.phone || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang || cfg.lang || "fr" });
+    await sendOrderEmail(full, "new");
+    return { number: number, amount: sess.amount_total, items: items };
   }
   if (m.kind === "pack") {
     if (sess.payment_status !== "paid") return { pending: true };
@@ -570,4 +622,38 @@ async function sendPackEmail(g) {
     '<p style="font-size:12px;color:#8C857A;margin:16px 0 0">' + (en ? "Valid until " : "Valable jusqu'au ") + esc(exp) + '</p>' +
     '</div></div>';
   try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(g.brand) + " <" + FROM + ">", to: [g.buyer_email], subject: (en ? "Your session pack " : "Votre pack de séances ") + g.pack_name + " 🎁", html: html, reply_to: g.replyTo || undefined }) }); return r.ok; } catch (e) { return false; }
+}
+
+// E-mails commande : "new" → cliente (reçue) + propriétaire (à préparer) ; "ready" → cliente (prête à retirer)
+async function sendOrderEmail(o, kind) {
+  const RK = (process.env.RESEND_API_KEY || "").trim(), FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
+  if (!RK) return false;
+  const en = o.lang === "en";
+  const chf = function (c) { return S.chf(c); };
+  const lines = (o.items || []).map(function (it) { return '<tr><td style="padding:4px 0">' + esc(it.name) + ' × ' + it.qty + '</td><td style="text-align:right;padding:4px 0">' + chf(it.price * 100 * it.qty) + '</td></tr>'; }).join('');
+  function card(title, intro, foot) {
+    return '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#4A333A">' +
+      '<div style="background:#FCF5F3;border:1px solid #F4E4E8;border-radius:16px;padding:26px 28px">' +
+      '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#B295A0;text-align:center">' + esc(o.brand) + '</div>' +
+      '<div style="font-family:Georgia,serif;font-size:24px;margin:10px 0 4px;text-align:center">' + title + '</div>' +
+      '<div style="text-align:center;font-size:13px;color:#8C857A;margin-bottom:14px">' + (en ? "Order " : "Commande ") + esc(o.number) + '</div>' +
+      '<p style="font-size:14px;line-height:1.6;margin:0 0 14px">' + intro + '</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:14px;border-top:1px solid #F4E4E8;border-bottom:1px solid #F4E4E8;padding:6px 0">' + lines + '<tr><td style="padding:8px 0;font-weight:700">Total</td><td style="text-align:right;padding:8px 0;font-weight:700">' + chf(o.amount) + '</td></tr></table>' +
+      (o.note ? '<p style="font-size:13px;color:#8C857A;margin:12px 0 0">' + (en ? "Note: " : "Note : ") + esc(o.note) + '</p>' : '') +
+      '<p style="font-size:13px;color:#8C857A;margin:16px 0 0">' + foot + '</p>' +
+      '</div></div>';
+  }
+  async function send(to, subject, html, replyTo) {
+    try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(o.brand) + " <" + FROM + ">", to: [to], subject: subject, html: html, reply_to: replyTo || undefined }) }); return r.ok; } catch (e) { return false; }
+  }
+  const where = (o.address ? esc(o.address) : "") + (o.phone ? (o.address ? " · " : "") + esc(o.phone) : "");
+  if (kind === "ready") {
+    return send(o.buyer_email, (en ? "Your order is ready " : "Votre commande est prête ") + o.number, card(en ? "Ready for pickup" : "Prête à retirer", en ? "Your order is ready: come and pick it up at the salon whenever you like." : "Votre commande est prête : passez la retirer au salon quand vous le souhaitez.", where), o.replyTo);
+  }
+  const okC = await send(o.buyer_email, (en ? "Order received " : "Commande reçue ") + o.number, card(en ? "Thank you!" : "Merci !", en ? "We have received your order and payment. We will email you as soon as it is ready for pickup at the salon." : "Nous avons bien reçu votre commande et votre paiement. Nous vous écrivons dès qu'elle est prête à retirer au salon.", where), o.replyTo);
+  if (o.ownerEmail) {
+    const oen = String(o.ownerLang || "fr").toLowerCase() === "en";
+    await send(o.ownerEmail, (oen ? "New order to prepare " : "Nouvelle commande à préparer ") + o.number + " · " + esc(o.buyer_name || o.buyer_email), card(oen ? "New order (paid)" : "Nouvelle commande (payée)", (oen ? "Customer: " : "Cliente : ") + esc(o.buyer_name || "") + " · " + esc(o.buyer_email || "") + (o.buyer_phone ? " · " + esc(o.buyer_phone) : "") + "<br>" + (oen ? "Mark it « ready » in the app (Paiements en ligne → Commandes) to notify the customer." : "Marque-la « prête » dans l'app (Paiements en ligne → Commandes) pour prévenir la cliente."), ""), o.buyer_email);
+  }
+  return okC;
 }
