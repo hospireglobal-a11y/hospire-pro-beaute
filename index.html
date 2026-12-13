@@ -1727,7 +1727,7 @@ window.stripeStatus=async function(loud){var st=document.getElementById('cf_stri
 };
 window.stripeConnect=async function(){var btn=document.getElementById('cf_stripeBtn');btn.disabled=true;btn.textContent='Ouverture de Stripe…';
   var j=await _stripeApi({action:'connect',lang:(window.__lang||'fr')});btn.disabled=false;
-  if(j.error||!j.url){btn.textContent='Connecter mon compte Stripe';var r=document.getElementById('cf_payRes');r.style.color='var(--rouge)';r.textContent=j.error||'Impossible pour le moment.';return;}
+  if(j.error||!j.url){btn.textContent='Connecter mon compte Stripe';var st=document.getElementById('cf_stripeSt');st.innerHTML='<span style="color:var(--rouge)">'+_esc(j.error||'Impossible pour le moment.')+'</span>';return;}
   location.href=j.url;
 };
 window.giftLinkCopy=function(){var i=document.getElementById('cf_giftLink');i.select();try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand('copy');}var r=document.getElementById('cf_payRes');r.style.color='var(--vert)';r.textContent='✓ Lien copié — à mettre sur ton site, Instagram ou en story.';};
