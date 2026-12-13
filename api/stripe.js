@@ -26,6 +26,24 @@ async function sb(URL_, KEY, path, opts) {
 }
 function nkey(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim(); }
 function esc(s) { return String(s == null ? "" : s).replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; }); }
+// OAuth Connect : état signé (blog + horodatage, 1 h) avec la clé secrète ; échange code → acct_ chez connect.stripe.com
+function oauthStateMake(blog) { const ts = Date.now(); const sig = crypto.createHmac("sha256", (process.env.STRIPE_SECRET_KEY || "")).update(blog + "|" + ts).digest("hex").slice(0, 32); return Buffer.from(blog + "|" + ts + "|" + sig).toString("base64url"); }
+function oauthStateRead(state) {
+  let s = ""; try { s = Buffer.from(String(state || ""), "base64url").toString("utf8"); } catch (e) { return null; }
+  const p = s.split("|"); if (p.length !== 3 || !p[0] || !/^\d+$/.test(p[1])) return null;
+  const sig = crypto.createHmac("sha256", (process.env.STRIPE_SECRET_KEY || "")).update(p[0] + "|" + p[1]).digest("hex").slice(0, 32);
+  if (sig.length !== p[2].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(p[2]))) return null;
+  if (Date.now() - Number(p[1]) > 3600000) return null;
+  return { blog: p[0] };
+}
+async function oauthToken(code) {
+  try {
+    const r = await fetch("https://connect.stripe.com/oauth/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: S.enc({ client_secret: (process.env.STRIPE_SECRET_KEY || "").trim(), grant_type: "authorization_code", code: code }).join("&") });
+    const d = await r.json().catch(function () { return {}; });
+    if (!r.ok || !d.stripe_user_id) return { ok: false, error: (d.error_description || d.error || ("Stripe " + r.status)) };
+    return { ok: true, account: d.stripe_user_id };
+  } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+}
 function giftCode() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; const b = crypto.randomBytes(8); for (let i = 0; i < 8; i++) s += A[b[i] % A.length]; return s.slice(0, 4) + "-" + s.slice(4); }
 // appel interne de api/book.js (même processus, jamais par HTTP)
 async function bookCall(body, query) {
@@ -61,6 +79,23 @@ module.exports = async function handler(req, res) {
       return json(res, 200, { ok: true });
     }
     return json(res, 200, { ignored: true });
+  }
+
+  // ---------- Retour OAuth Stripe Connect (compte Standard existant) : ?action=oauth&code=&state= ----------
+  if (action === "oauth" && req.method === "GET") {
+    const st = oauthStateRead(String(q.state || ""));
+    const fail = function (msg) { res.setHeader("Cache-Control", "no-store"); res.setHeader("Content-Type", "text/html; charset=utf-8"); res.status(200).send("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><body style='font-family:system-ui;padding:40px;max-width:520px;margin:auto;color:#4A333A'><h2>Connexion Stripe non terminée</h2><p>" + esc(msg) + "</p><p><a href='" + BASE_URL + "/'>Retour à l'app</a></p>"); };
+    if (!st) return fail("Lien invalide ou expiré. Recommence depuis l'app (Paiements en ligne → Connecter).");
+    if (q.error) return fail(String(q.error_description || q.error));
+    if (!q.code) return fail("Code manquant.");
+    const tk = await oauthToken(String(q.code));
+    if (!tk.ok) return fail(tk.error);
+    const acct = tk.account;
+    const a = await S.call("GET", "/v1/accounts/" + encodeURIComponent(acct));
+    const en = !!(a.ok && a.data.charges_enabled && a.data.details_submitted);
+    const r = await sb(URL_, KEY, "etab_config?on_conflict=blog_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ blog_id: st.blog, stripe_account: acct, stripe_enabled: en, updated_at: new Date().toISOString() }) });
+    if (!r.ok) return fail("Compte connecté chez Stripe mais non enregistré côté app (" + r.status + "). Préviens .HOSPIRE.");
+    res.setHeader("Cache-Control", "no-store"); res.statusCode = 302; res.setHeader("Location", BASE_URL + "/?stripe=done"); return res.end();
   }
 
   const blogId = String(q.b || q.blogId || b.blogId || "").trim();
@@ -388,6 +423,12 @@ module.exports = async function handler(req, res) {
   }
   if (action === "connect") {
     let acct = ACCT;
+    const CID = (process.env.STRIPE_CLIENT_ID || "").trim();
+    if (!acct && /^ca_/.test(CID)) {
+      // Flux OAuth : l'institut se connecte avec son compte Stripe EXISTANT (ou en crée un sur place), rien à ressaisir.
+      const u = "https://connect.stripe.com/oauth/authorize?response_type=code&scope=read_write&client_id=" + encodeURIComponent(CID) + "&redirect_uri=" + encodeURIComponent(BASE_URL + "/api/stripe?action=oauth") + "&state=" + encodeURIComponent(oauthStateMake(blogId)) + "&stripe_user[country]=CH&stripe_user[business_name]=" + encodeURIComponent(brand) + "&stripe_landing=login";
+      return json(res, 200, { ok: true, url: u, oauth: true });
+    }
     if (!acct) {
       const a = await S.call("POST", "/v1/accounts", { type: "standard", country: "CH", email: String(b.email || b._email || ""), business_profile: { name: brand }, metadata: { blog: blogId } });
       if (!a.ok) return json(res, 502, { error: S.errMsg(a) });
