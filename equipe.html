@@ -126,7 +126,7 @@
     var cols=[];
     j.staff.forEach(function(s){cols.push({key:'s'+s.id,name:s.name,list:items.filter(function(x){return x.staff.indexOf(s.id)>=0;})});});
     j.rooms.forEach(function(r){cols.push({key:'r'+r.id,room:true,name:r.name,list:items.filter(function(x){return x.room===r.id;})});});
-    var orphan=items.filter(function(x){return !x.staff.length&&!(x.room&&rName[x.room]);});
+    var orphan=items.filter(function(x){return x.pendingStaff||(!x.staff.length&&!(x.room&&rName[x.room]));});
     if(orphan.length)cols.push({key:'o',name:L.unassigned,list:orphan});
     if(!items.length){$('main').innerHTML='<div class="msg"><b>'+L.noneDay+'</b>'+L.none+'</div>';return;}
     $('main').innerHTML='<div class="cols">'+cols.map(function(c){
@@ -144,6 +144,7 @@
     if(x.status==='cancelled')tags.push('<span class="tag bad">'+L.cancelled+'</span>');
     else{
       if(x.status==='pending')tags.push('<span class="tag warn">'+L.pending+'</span>');
+      if(x.pendingStaff)tags.push('<span class="tag warn">👩 '+L.unassigned+'</span>');
       tags.push(x.pay==='paid'?'<span class="tag ok">✓ '+L.paid+'</span>':x.pay==='deposit'?'<span class="tag ok">'+L.deposit+'</span>':x.pay==='voucher'?'<span class="tag ok">'+L.voucher+(x.voucher?' '+esc(x.voucher):'')+'</span>':x.pay==='pack'?'<span class="tag ok">'+L.pack+'</span>':x.pay==='card'?'<span class="tag">'+L.card+'</span>':'<span class="tag warn">'+L.onsite+'</span>');
       if(x.promo)tags.push('<span class="tag">'+L.promo+' '+esc(x.promo)+'</span>');
       if(x.first)tags.push('<span class="tag new">'+L.first+'</span>');
