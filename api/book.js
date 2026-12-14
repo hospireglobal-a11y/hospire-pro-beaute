@@ -157,7 +157,7 @@ module.exports = async function handler(req, res) {
   // ===== Règles avancées (optionnelles, par prestation) : salles, praticiennes autorisées, 2 praticiennes, sans praticienne =====
   // Sans champ room/nstaff/noStaff/staff dans la carte → NO_RULES → comportement strictement identique à avant.
   const ROOMS = Array.isArray(cfg.rooms) ? cfg.rooms.filter(function (r) { return r && r.id; }) : [];
-  const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false };
+  const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false, ownerStaff: false };
   let _carte = null, _theme = {};
   async function carteData() {
     if (_carte) return _carte;
@@ -171,10 +171,11 @@ module.exports = async function handler(req, res) {
   async function rulesFor(serviceStr) {
     if (!beauty || !serviceStr) return NO_RULES;
     const carte = await carteData();
-    if (!carte.some(function (d) { return d && (d.room || parseInt(d.nstaff, 10) > 1 || d.noStaff || (Array.isArray(d.staff) && d.staff.length)); })) return NO_RULES;
+    if (!carte.some(function (d) { return d && (d.room || parseInt(d.nstaff, 10) > 1 || d.noStaff || d.ownerStaff || (Array.isArray(d.staff) && d.staff.length)); })) return NO_RULES;
     const items = String(serviceStr).split(" + ").map(function (n) { const k = nkey(n); return carte.filter(function (d) { return d && nkey(d.name) === k; })[0]; }).filter(Boolean);
     if (!items.length) return NO_RULES;
-    const out = { active: true, staff: null, room: null, seats: 1, nstaff: 1, noStaff: items.every(function (d) { return !!d.noStaff; }) };
+    // ownerStaff : la responsable attribue la praticienne depuis l'app ; la cliente ne choisit pas (RDV marqué staff_pending).
+    const out = { active: true, staff: null, room: null, seats: 1, nstaff: 1, noStaff: items.every(function (d) { return !!d.noStaff; }), ownerStaff: items.some(function (d) { return !!d.ownerStaff; }) };
     items.forEach(function (d) {
       if (Array.isArray(d.staff) && d.staff.length) { const ids = d.staff.map(String); out.staff = out.staff ? out.staff.filter(function (x) { return ids.indexOf(x) >= 0; }) : ids; }
       if (d.room && ROOMS.some(function (r) { return r.id === d.room; })) { out.room = d.room; out.seats = Math.max(out.seats, parseInt(d.seats, 10) || 1); }
@@ -304,7 +305,7 @@ module.exports = async function handler(req, res) {
     if (!x) return json(res, 404, { error: "Lien invalide ou expiré." });
     return json(res, 200, {
       ok: true, brand: brandCfg, phone: cfg.phone || "", tz: tz,
-      resa: { name: x.name || "", service: x.service || "", dur: parseInt(x.service_dur, 10) || turn, date_time: x.date_time, staffId: x.staff_id || "", staff: ([staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : "")), status: x.status, prev_date_time: x.prev_date_time || null },
+      resa: { name: x.name || "", service: x.service || "", dur: parseInt(x.service_dur, 10) || turn, date_time: x.date_time, staffId: x.staff_id || "", staff: (x.staff_pending ? (roomOf(x.room_id) ? roomOf(x.room_id).name : "") : ([staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : ""))), status: x.status, prev_date_time: x.prev_date_time || null },
       state: manageState(x), staff: staff, bookUrl: bookUrl(blogId, brandCfg, "", langOf(x)), lang: langOf(x), theme: await (async function () { await carteData(); const t = {}; Object.keys(_theme || {}).forEach(function (k) { const v = String(_theme[k] || ""); if (/^#[0-9a-f]{3,8}$/i.test(v)) t[k] = v; }); return t; })()
     });
   }
@@ -341,11 +342,11 @@ module.exports = async function handler(req, res) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{1,2}:\d{2}$/.test(time)) return json(res, 400, { error: "date/heure invalides" });
     time = ("0" + time).slice(-5);
     const dur = parseInt(x.service_dur, 10) || turn;
-    const wantStaff = String(b.staffId || "").trim();
+    const rules = await rulesFor(x.service);
+    const wantStaff = rules.ownerStaff ? "" : String(b.staffId || "").trim();
     let cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff.slice();
     if (!wantStaff && x.staff_id) cands.sort(function (a, c) { return (String(c.id) === String(x.staff_id)) - (String(a.id) === String(x.staff_id)); });
     if (!cands.length) return json(res, 409, { error: "Praticienne indisponible." });
-    const rules = await rulesFor(x.service);
     const av = await slotsFor(date, dur, cands, x.id, rules);
     if (av.slots.indexOf(time) < 0) return json(res, 409, { error: "Ce créneau n'est plus disponible. Choisis-en un autre." });
     const sUtc = zonedToUtc(date, time, tz), eUtc = new Date(sUtc.getTime() + dur * 60000);
@@ -356,9 +357,11 @@ module.exports = async function handler(req, res) {
     let saved = null;
     for (let i = 0; i < combos.length && i < 12; i++) {
       const cb = combos[i];
-      const r = await patchResa(x.id, Object.assign({ date_time: sUtc.toISOString(), end_time: eUtc.toISOString(), staff_id: cb[0] ? cb[0].id : null, reminded: false }, extraCols(cb, rules)),
+      // ownerStaff : si la praticienne attribuée par la responsable n'est plus libre au nouvel horaire → RDV de nouveau « à attribuer »
+      const rePend = rules.ownerStaff && !x.staff_pending && String(cb[0] ? cb[0].id : "") !== String(x.staff_id || "") ? { staff_pending: true } : {};
+      const r = await patchResa(x.id, Object.assign({ date_time: sUtc.toISOString(), end_time: eUtc.toISOString(), staff_id: cb[0] ? cb[0].id : null, reminded: false }, extraCols(cb, rules), rePend),
         { prev_date_time: x.date_time, client_action: "moved", client_action_at: nowIso, change_count: (parseInt(x.change_count, 10) || 0) + 1, client_confirmed_at: null });
-      if (r.ok && Array.isArray(r.data) && r.data.length) { saved = rules.active ? { name: whoOf(cb, rules) } : cb[0]; break; }
+      if (r.ok && Array.isArray(r.data) && r.data.length) { saved = rules.active ? { name: ((x.staff_pending || rePend.staff_pending) ? whoOf([], rules) : whoOf(cb, rules)) } : cb[0]; break; }
       const m = JSON.stringify(r.data || "");
       if (m.indexOf("no_overlap") >= 0 || r.status === 409) continue;
       break;
@@ -412,18 +415,18 @@ module.exports = async function handler(req, res) {
     const dur = reqDur(q.dur);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: "date invalide (YYYY-MM-DD)" });
     if (!staff.length) return json(res, 200, { slots: [], reason: "no_staff" });
-    const wantStaff = String(q.staffId || "").trim();
-    const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
-    if (!cands.length) return json(res, 200, { slots: [], reason: "staff_unknown" });
     const exId = q.t ? verifyTok(q.t, blogId) : null;
     let svcStr = String(q.svc || "").slice(0, 300);
     if (!svcStr && exId) { const xr = await sb("reservations?id=eq." + encodeURIComponent(exId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=service", {}, URL, KEY); svcStr = (xr.ok && Array.isArray(xr.data) && xr.data[0] && xr.data[0].service) || ""; }
     const rules = await rulesFor(svcStr);
-    const staffOut = rules.active ? ((rules.noStaff || rules.nstaff > 1) ? [] : eligible(staff, rules)) : staff;
+    const wantStaff = rules.ownerStaff ? "" : String(q.staffId || "").trim();
+    const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
+    if (!cands.length) return json(res, 200, { slots: [], reason: "staff_unknown" });
+    const staffOut = rules.active ? ((rules.noStaff || rules.nstaff > 1 || rules.ownerStaff) ? [] : eligible(staff, rules)) : staff;
     const av = await slotsFor(date, dur, cands, exId, rules);
-    if (av.reason) return json(res, 200, { slots: [], reason: av.reason, staff: staffOut });
+    if (av.reason) return json(res, 200, { slots: [], reason: av.reason, staff: staffOut, ownerStaff: !!rules.ownerStaff });
     const slots = av.slots;
-    return json(res, 200, { slots: slots, dur: dur, staff: staffOut });
+    return json(res, 200, { slots: slots, dur: dur, staff: staffOut, ownerStaff: !!rules.ownerStaff });
   }
 
   // ----- BEAUTÉ POST : réserver (atomique par praticien) -----
@@ -444,10 +447,10 @@ module.exports = async function handler(req, res) {
     const sUtc = zonedToUtc(date, time, tz);
     const eUtc = new Date(sUtc.getTime() + dur * 60000);
     if (inPause(activePauses(), sUtc.getTime(), eUtc.getTime())) return json(res, 409, { error: "Nous ne prenons pas de rendez-vous en ligne sur ce créneau. Merci de choisir un autre moment 🙏" });
-    const wantStaff = String(b.staffId || "").trim();
+    const rules = await rulesFor(service);
+    const wantStaff = rules.ownerStaff ? "" : String(b.staffId || "").trim();
     const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
     if (!cands.length) return json(res, 409, { error: "Praticien indisponible." });
-    const rules = await rulesFor(service);
     const reqLang = (b.lang === "en" || b.lang === "fr") ? b.lang : "";
     const resLang = reqLang || LANGDEF;
     const HOLD = b.hold === true; // paiement en ligne : la place est bloquée 30 min, confirmée par api/stripe.js après paiement
@@ -468,7 +471,7 @@ module.exports = async function handler(req, res) {
           covers: 1, adults: 1, children: 0, date_time: sUtc.toISOString(), end_time: eUtc.toISOString(),
           staff_id: cb[0] ? cb[0].id : null, table_id: null, service: service, service_dur: dur,
           source: "site", notes: notes, status: initStatus, consent: true, marketing_consent: !!b.marketing
-        }, extraCols(cb, rules), langCol);
+        }, extraCols(cb, rules), langCol, rules.ownerStaff ? { staff_pending: true } : {});
         const ins = await sb("reservations", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(payload) }, URL, KEY);
         if (!ins.ok) { const m = JSON.stringify(ins.data || ""); if (m.indexOf("no_overlap") >= 0 || ins.status === 409) continue; break; }
         const nid = (ins.data && ins.data[0] && ins.data[0].id) || null;
@@ -477,7 +480,7 @@ module.exports = async function handler(req, res) {
         if (nid && cb[1]) { const ex2 = (await dayResaStaff(date)).filter(function (r) { return String(r.id) !== String(nid); }); clash = !freeStaff([cb[1]], ex2, sMs, eMs); }
         if (nid && !clash && rules.room) { const rl = (await dayRoom(date, rules.room)).filter(function (r) { return String(r.id) !== String(nid); }); clash = !roomFree(rl, roomCap(rules.room), rules.seats, sMs, eMs); }
         if (clash) { await sb("reservations?id=eq." + encodeURIComponent(nid), { method: "DELETE" }, URL, KEY); if (rules.room && !cb[1]) break; continue; }
-        saved = { id: nid, staff: whoOf(cb, rules) }; break;
+        saved = { id: nid, staff: rules.ownerStaff ? whoOf([], rules) : whoOf(cb, rules), pending: !!rules.ownerStaff }; break;
       }
     } else {
     const existing = await dayResaStaff(date);
@@ -506,7 +509,7 @@ module.exports = async function handler(req, res) {
     const pol0 = policy();
     const emailed = await sendConfirm({ lang: resLang, brandName: brandName, name: name, email: email, sUtc: sUtc, party: 1, service: service, staff: saved.staff, tz: tz, phone: cfg.phone || "", replyTo: cfg.email || b.replyTo, beauty: true,
       manageUrl: pol0.enabled ? cal.manageUrl : "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol0.deadlineH, canMove: pol0.maxChanges > 0 });
-    await sendOwnerNotif({ lang: OWNLANG, brandName: brandName, name: name, sUtc: sUtc, party: 1, service: service, staff: saved.staff, notes: notes, contact: (phone || email), tz: tz, ownerEmail: cfg.email, beauty: true });
+    await sendOwnerNotif({ lang: OWNLANG, brandName: brandName, name: name, sUtc: sUtc, party: 1, service: service, staff: saved.pending ? (OWNLANG === "en" ? "To assign (choose the therapist in the app)" : "À attribuer (choisis la praticienne dans l'app)") : saved.staff, notes: notes, contact: (phone || email), tz: tz, ownerEmail: cfg.email, beauty: true });
     return json(res, 200, { ok: true, id: saved.id, staff: saved.staff, emailed: emailed, manage: (pol0.enabled && cal.manageUrl) || "" });
   }
 
@@ -571,11 +574,12 @@ module.exports = async function handler(req, res) {
     const ur = await sb("reservations?id=eq." + encodeURIComponent(String(x.id)), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(upd) }, URL, KEY);
     if (!ur.ok) return json(res, 500, { error: "maj impossible", detail: JSON.stringify(ur.data).slice(0, 200) });
     const sUtc = new Date(x.date_time), eUtc = new Date(x.end_time), xl = langOf(x);
-    const who = [staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : "");
+    const who = x.staff_pending ? (roomOf(x.room_id) ? roomOf(x.room_id).name : "") : ([staffNameOf(x.staff_id), staffNameOf(x.staff2_id)].filter(Boolean).join(" & ") || (roomOf(x.room_id) ? roomOf(x.room_id).name : ""));
+    const whoOwner = x.staff_pending ? (OWNLANG === "en" ? "To assign (choose the therapist in the app)" : "À attribuer (choisis la praticienne dans l'app)") : who;
     const cal = calPack(x.id, blogId, brandCfg, x.service, sUtc, eUtc, 0, xl), pol0 = policy();
     const emailed = await sendConfirm({ lang: xl, brandName: brandCfg, name: x.name, email: x.email, sUtc: sUtc, party: 1, service: x.service, staff: who, tz: tz, phone: cfg.phone || "", replyTo: cfg.email, beauty: true,
       manageUrl: pol0.enabled ? cal.manageUrl : "", ics: cal.ics, gcal: cal.gcal, deadlineH: pol0.deadlineH, canMove: pol0.maxChanges > 0, payLine: b.payLine || "" });
-    await sendOwnerNotif({ lang: OWNLANG, brandName: brandCfg, name: x.name, sUtc: sUtc, party: 1, service: x.service, staff: who, notes: (b.payLine ? "[" + b.payLine + "] " : "") + (x.notes || ""), contact: (x.phone || x.email), tz: tz, ownerEmail: cfg.email, beauty: true });
+    await sendOwnerNotif({ lang: OWNLANG, brandName: brandCfg, name: x.name, sUtc: sUtc, party: 1, service: x.service, staff: whoOwner, notes: (b.payLine ? "[" + b.payLine + "] " : "") + (x.notes || ""), contact: (x.phone || x.email), tz: tz, ownerEmail: cfg.email, beauty: true });
     return json(res, 200, { ok: true, emailed: emailed, manage: (pol0.enabled && cal.manageUrl) || "" });
   }
 
