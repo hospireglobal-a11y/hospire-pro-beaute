@@ -99,7 +99,7 @@ module.exports = async function handler(req, res) {
     return {
       id: String(x.id), s: x.date_time, e: x.end_time,
       service: String(x.service || "").trim(), dur: parseInt(x.service_dur, 10) || null,
-      staff: who, room: x.room_id ? String(x.room_id) : null, seats: x.room_seats ? parseInt(x.room_seats, 10) : null,
+      staff: x.staff_pending ? [] : who, pendingStaff: !!x.staff_pending, room: x.room_id ? String(x.room_id) : null, seats: x.room_seats ? parseInt(x.room_seats, 10) : null,
       client: shortName(x.name), phone: String(x.phone || "").trim(),
       notes: String(x.notes || "").trim().slice(0, 300),
       status: cancelled ? "cancelled" : ((x.status === "pending" || x.status === "awaiting_payment") ? "pending" : "ok"),
