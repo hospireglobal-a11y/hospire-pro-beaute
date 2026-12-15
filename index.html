@@ -1317,7 +1317,9 @@
       <input id="cf_giftLink" readonly style="flex:1;min-width:200px;font-size:12.5px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--muted)">
       <button class="btn ghost sm" onclick="giftLinkCopy()">Copier le lien cartes cadeaux</button>
       <button class="btn ghost sm" onclick="giftList()">Cartes vendues</button>
+      <button class="btn ghost sm" onclick="giftAddForm()">+ Carte vendue au salon</button>
     </div>
+    <div id="cf_giftAdd" style="margin-top:10px"></div>
     <div id="cf_giftList" style="margin-top:10px"></div>
     <div style="border-top:1px solid var(--line);margin:14px 0 10px"></div>
     <div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px">Packs de séances</div>
@@ -1745,11 +1747,32 @@ window.stripeConnect=async function(){var btn=document.getElementById('cf_stripe
   location.href=j.url;
 };
 window.giftLinkCopy=function(){var i=document.getElementById('cf_giftLink');i.select();try{navigator.clipboard.writeText(i.value);}catch(e){document.execCommand('copy');}var r=document.getElementById('cf_payRes');r.style.color='var(--vert)';r.textContent='✓ Lien copié — à mettre sur ton site, Instagram ou en story.';};
+window.giftAddForm=async function(){var box=document.getElementById('cf_giftAdd');if(box.innerHTML){box.innerHTML='';return;}box.innerHTML='<span style="font-size:12px;color:var(--muted)">Chargement…</span>';
+  var so=[];try{var r=await fetch('/api/stripe?action=giftSoins&b='+encodeURIComponent(String(window.currentBlog||'')));so=(await r.json()).soins||[];}catch(e){}
+  window.__giftSoins=so;var chf=function(c){return (c/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};
+  box.innerHTML='<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'+
+    '<div class="field" style="width:150px;margin:0"><label>Type</label><select id="ga_kind" onchange="document.getElementById(\'ga_amtW\').style.display=this.value===\'amt\'?\'\':\'none\';document.getElementById(\'ga_soinW\').style.display=this.value===\'soin\'?\'\':\'none\'"><option value="amt">Montant</option><option value="soin">Un soin</option></select></div>'+
+    '<div class="field" id="ga_amtW" style="width:110px;margin:0"><label>Montant CHF</label><input id="ga_amt" type="number" min="1" step="1"></div>'+
+    '<div class="field" id="ga_soinW" style="flex:1;min-width:220px;margin:0;display:none"><label>Soin</label><select id="ga_soin"><option value="">—</option>'+so.map(function(s,i){return '<option value="'+i+'">'+_esc(s.name)+' · '+chf(s.price)+'</option>';}).join('')+'</select></div>'+
+    '<div class="field" style="flex:1;min-width:130px;margin:0"><label>Pour (prénom)</label><input id="ga_to"></div>'+
+    '<div class="field" style="flex:1;min-width:130px;margin:0"><label>De la part de</label><input id="ga_buyer"></div>'+
+    '<div class="field" style="flex:1;min-width:160px;margin:0"><label>E-mail (optionnel)</label><input id="ga_email" type="email"></div>'+
+    '<div class="field" style="width:110px;margin:0"><label>Paiement</label><select id="ga_via"><option value="carte salon">Carte</option><option value="twint">TWINT</option><option value="cash">Espèces</option><option value="virement">Virement</option><option value="offert">Offert</option></select></div>'+
+    '<div class="field" style="width:80px;margin:0"><label>Langue</label><select id="ga_lang"><option value="en">EN</option><option value="fr">FR</option></select></div>'+
+    '</div><div class="field" style="margin:8px 0 0"><label>Message (optionnel)</label><input id="ga_msg" maxlength="300"></div>'+
+    '<div style="font-size:11.5px;color:var(--muted);margin:8px 0">Encaissée au salon (rien n\'est prélevé en ligne). Valable 1 an. Tu obtiens un bon à imprimer ; avec un e-mail, la cliente le reçoit aussi.</div><button class="btn gold sm" onclick="giftAdd()">Créer la carte</button></div>';
+  var lg=document.getElementById('ga_lang');if(lg)lg.value=(window.__resaCfg&&window.__resaCfg.lang==='en')?'en':'fr';};
+window.giftAdd=async function(){var g=function(id){return (document.getElementById(id).value||'').trim();};var r=document.getElementById('cf_payRes');var k=g('ga_kind'),s=k==='soin'?(window.__giftSoins||[])[+g('ga_soin')]:null;
+  if(k==='soin'&&!s){r.style.color='var(--rouge)';r.textContent='Choisis un soin.';return;}
+  var j=await _stripeApi({action:'giftAdd',amount:k==='amt'?g('ga_amt'):undefined,service:s?s.name:undefined,to:g('ga_to'),buyer:g('ga_buyer'),email:g('ga_email'),via:g('ga_via'),message:g('ga_msg'),giftLang:g('ga_lang')});
+  if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;return;}
+  r.style.color='var(--vert)';r.innerHTML='✓ Carte '+_esc(j.card.code)+' créée'+(g('ga_email')?' — e-mail envoyé':'')+'. <a href="'+_esc(j.card.bon)+'" target="_blank" rel="noopener" style="font-weight:600">Imprimer le bon</a>';
+  document.getElementById('cf_giftAdd').innerHTML='';giftList();try{window.open(j.card.bon,'_blank','noopener');}catch(e){}};
 window.giftList=async function(){var box=document.getElementById('cf_giftList');box.innerHTML='<span style="font-size:12px;color:var(--muted)">Chargement…</span>';var j=await _stripeApi({action:'giftList'});
   if(j.error){box.innerHTML='<span style="font-size:12px;color:var(--rouge)">'+_esc(j.error)+'</span>';return;}
   var L=j.cards||[];if(!L.length){box.innerHTML='<span style="font-size:12px;color:var(--muted)">Aucune carte cadeau vendue pour l\'instant.</span>';return;}
   var chf=function(c){return (c/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};
-  box.innerHTML='<div style="font-size:12.5px;line-height:1.7;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px">'+L.map(function(g){var stt=g.status==='used'?'<span style="color:var(--muted)">épuisée</span>':g.status==='void'?'<span style="color:var(--rouge)">annulée</span>':'<span style="color:var(--vert)">solde '+chf(g.balance)+'</span>';return '<div style="display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)"><span><b style="font-family:ui-monospace,monospace">'+_esc(g.code)+'</b> · '+chf(g.amount)+' · '+_esc(g.buyer_name||g.buyer_email||'')+(g.to_email?' → '+_esc(g.to_name||g.to_email):'')+'</span><span>'+stt+' · '+new Date(g.created_at).toLocaleDateString('fr-CH')+'</span></div>';}).join('')+'</div>';
+  box.innerHTML='<div style="font-size:12.5px;line-height:1.7;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px">'+L.map(function(g){var stt=g.status==='used'?'<span style="color:var(--muted)">épuisée</span>':g.status==='void'?'<span style="color:var(--rouge)">annulée</span>':'<span style="color:var(--vert)">solde '+chf(g.balance)+'</span>';return '<div style="display:flex;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)"><span><b style="font-family:ui-monospace,monospace">'+_esc(g.code)+'</b> · '+(g.service?_esc(g.service)+' (':'')+chf(g.amount)+(g.service?')':'')+(g.via?' · '+_esc(g.via):'')+' · '+_esc(g.buyer_name||g.buyer_email||'')+(g.to_email?' → '+_esc(g.to_name||g.to_email):'')+'</span><span>'+stt+' · '+new Date(g.created_at).toLocaleDateString('fr-CH')+(g.bon?' · <a href="'+_esc(g.bon)+'" target="_blank" rel="noopener">Bon</a>':'')+'</span></div>';}).join('')+'</div>';
 };
 /* Packs de séances : définis dans resa_config.data.packs, vendus via pack.html, décomptés à la réservation (code) ou ici. */
 window.__cfPacks=null;
