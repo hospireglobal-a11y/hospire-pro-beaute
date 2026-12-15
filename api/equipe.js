@@ -105,7 +105,7 @@ module.exports = async function handler(req, res) {
       notes: String(x.notes || "").trim().slice(0, 300),
       status: cancelled ? "cancelled" : ((x.status === "pending" || x.status === "awaiting_payment") ? "pending" : "ok"),
       confirmed: !!x.client_confirmed_at,
-      pay: payState(x), first: first, promo: String(x.promo_code || ""), voucher: String(x.voucher || ""),
+      pay: payState(x), prio: !!x.member_prio, first: first, promo: String(x.promo_code || ""), voucher: String(x.voucher || ""),
       createdAt: x.created_at || null, cancelledAt: cAt || null,
       // « nouveau » = créé il y a moins de 2 h ; « annulé » affiché s'il l'a été il y a moins de 24 h
       fresh: !!(x.created_at && nowMs - new Date(x.created_at).getTime() < 2 * 3600000),
