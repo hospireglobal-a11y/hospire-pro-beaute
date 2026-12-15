@@ -33,6 +33,9 @@
   .err{color:var(--rouge);font-size:13px;margin:0 0 12px}
   .hide{display:none}
   .tgl{display:flex;gap:8px;margin-bottom:14px}.tgl button{flex:1;border:1px solid var(--line);background:#fff;border-radius:100px;padding:10px;font:inherit;font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer}.tgl button.on{background:var(--plum);color:#fff;border-color:var(--plum)}
+  .kind{display:flex;gap:8px;margin-bottom:14px}.kind button{flex:1;border:1px solid var(--line);background:#fff;border-radius:12px;padding:11px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}.kind button.on{border-color:var(--roseD);box-shadow:0 0 0 1px var(--roseD);background:var(--bg)}
+  select{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;background:#fff;color:var(--ink)}
+  .soinP{font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:600;margin:-4px 0 14px;color:var(--roseD)}
   .ok{text-align:center}.ok .big{font-family:'Fraunces',Georgia,serif;font-size:40px;font-weight:700;color:var(--roseD);margin:6px 0}
   .code{font-family:ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.14em;background:var(--bg);border:1px dashed var(--rose);border-radius:12px;padding:12px;display:inline-block;margin:8px 0 14px}
   .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:18px}
@@ -47,8 +50,10 @@
   <div class="card" id="form">
     <h1 id="h1">Offrir un moment</h1>
     <p class="lead" id="lead">Une carte cadeau valable un an, sur tous les soins. Envoyée par e-mail en quelques secondes, à vous ou directement à la personne de votre choix.</p>
-    <label id="lAmt">Montant</label>
-    <div class="amts" id="amts"></div>
+    <div class="kind" id="kind"><button class="on" data-k="amt" id="kAmt">Un montant</button><button data-k="soin" id="kSoin">Un soin</button></div>
+    <div id="amtBox"><label id="lAmt">Montant</label>
+    <div class="amts" id="amts"></div></div>
+    <div id="soinBox" class="hide"><div class="field"><label id="lSoin">Soin offert</label><input id="soinQ" placeholder="Rechercher un soin…" style="margin-bottom:8px"><select id="soin"></select></div><div class="soinP" id="soinP"></div></div>
     <div class="tgl"><button class="on" data-m="me" id="tMe">Je la reçois</button><button data-m="them" id="tThem">Envoyer au destinataire</button></div>
     <div class="field"><label id="lBuyer">Votre nom</label><input id="buyer" autocomplete="name"></div>
     <div class="field"><label id="lEmail">Votre e-mail</label><input id="email" type="email" autocomplete="email"></div>
@@ -67,6 +72,7 @@
     <div id="dCodeWrap"><div class="code" id="dCode"></div></div>
     <div id="dTxt" style="color:var(--muted);font-size:14px;line-height:1.7"></div>
     <a class="btn ghost" id="dBook" style="display:inline-block;width:auto;padding:12px 22px;margin-top:16px;text-decoration:none"></a>
+    <div><a id="dBon" target="_blank" rel="noopener" style="display:none;margin-top:12px;color:var(--roseD);font-weight:600;font-size:14px"></a></div>
   </div></div>
   <div class="card hide" id="off"><p class="lead" id="offTxt" style="margin:0"></p></div>
   <div class="foot">.HOSPIRE PRO</div>
@@ -76,32 +82,39 @@
   var QS=new URLSearchParams(location.search),B=QS.get('b')||'',LANG=(QS.get('lang')||'').toLowerCase()==='en'?'en':'fr';
   var $=function(id){return document.getElementById(id);};
   var T={fr:{sub:'Carte cadeau',h1:'Offrir un moment',lead:'Une carte cadeau valable un an, sur tous les soins. Envoyée par e-mail en quelques secondes, à vous ou directement à la personne de votre choix.',amt:'Montant',me:'Je la reçois',them:'Envoyer au destinataire',buyer:'Votre nom',email:'Votre e-mail',to:'Prénom du destinataire',toEmail:'E-mail du destinataire',msg:'Message (optionnel)',pay:'Payer {a}',secure:'Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay',chf:'CHF',
-    errEmail:'Indiquez un e-mail valide.',errTo:'Indiquez l’e-mail du destinataire.',errAmt:'Choisissez un montant.',thanks:'Merci !',sent:'La carte a été envoyée à {e}. Une copie vous a été adressée.',yours:'Votre carte cadeau a été envoyée à {e}. Offrez ce code, ou utilisez-le lors d’une réservation.',book:'Réserver avec cette carte',wait:'Vérification du paiement…',canc:'Paiement annulé. Vous pouvez réessayer.',off:'Les cartes cadeaux ne sont pas encore disponibles en ligne. Contactez-nous directement.',exp:'Le paiement n’a pas abouti.'},
+    errEmail:'Indiquez un e-mail valide.',errTo:'Indiquez l’e-mail du destinataire.',errAmt:'Choisissez un montant.',thanks:'Merci !',sent:'La carte a été envoyée à {e}. Une copie vous a été adressée.',yours:'Votre carte cadeau a été envoyée à {e}. Offrez ce code, ou utilisez-le lors d’une réservation.',kAmt:'Un montant',kSoin:'Un soin',lSoin:'Soin offert',soinQ:'Rechercher un soin…',soinLead:'Offrez un soin précis : la carte porte son nom et sa valeur. Valable un an.',errSoin:'Choisissez un soin.',bon:'Imprimer le bon cadeau',book:'Réserver avec cette carte',wait:'Vérification du paiement…',canc:'Paiement annulé. Vous pouvez réessayer.',off:'Les cartes cadeaux ne sont pas encore disponibles en ligne. Contactez-nous directement.',exp:'Le paiement n’a pas abouti.'},
   en:{sub:'Gift card',h1:'Offer a moment',lead:'A gift card valid for one year, on all treatments. Sent by email within seconds, to you or directly to the person of your choice.',amt:'Amount',me:'Send it to me',them:'Send to the recipient',buyer:'Your name',email:'Your email',to:'Recipient’s first name',toEmail:'Recipient’s email',msg:'Message (optional)',pay:'Pay {a}',secure:'Secure payment by Stripe · card, Apple Pay, Google Pay',chf:'CHF',
-    errEmail:'Please enter a valid email.',errTo:'Please enter the recipient’s email.',errAmt:'Choose an amount.',thanks:'Thank you!',sent:'The card has been sent to {e}. A copy was sent to you.',yours:'Your gift card has been sent to {e}. Offer this code, or use it when booking.',book:'Book with this gift card',wait:'Checking your payment…',canc:'Payment cancelled. You can try again.',off:'Gift cards are not available online yet. Please contact us directly.',exp:'The payment did not go through.'}};
-  var L=T[LANG],AMT=0,MODE='me',CFG=null,BRAND='';
+    errEmail:'Please enter a valid email.',errTo:'Please enter the recipient’s email.',errAmt:'Choose an amount.',thanks:'Thank you!',sent:'The card has been sent to {e}. A copy was sent to you.',yours:'Your gift card has been sent to {e}. Offer this code, or use it when booking.',kAmt:'An amount',kSoin:'A treatment',lSoin:'Treatment offered',soinQ:'Search a treatment…',soinLead:'Offer a specific treatment: the card carries its name and value. Valid for one year.',errSoin:'Choose a treatment.',bon:'Print the gift voucher',book:'Book with this gift card',wait:'Checking your payment…',canc:'Payment cancelled. You can try again.',off:'Gift cards are not available online yet. Please contact us directly.',exp:'The payment did not go through.'}};
+  var L=T[LANG],AMT=0,MODE='me',CFG=null,BRAND='',KIND='amt',SOINS=[],SOIN=null;
   function chf(c){return (c/100).toLocaleString(LANG==='en'?'en-GB':'fr-CH',{maximumFractionDigits:0})+' CHF';}
   function applyTheme(t){try{if(!t||!t.accent)return;var st=document.documentElement.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--rose',dark:'--plum'};Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});}catch(e){}}
   function paint(){
     document.documentElement.lang=LANG;document.title=L.sub+(BRAND?' · '+BRAND:'');
     $('sub').textContent=L.sub;$('h1').textContent=L.h1;$('lead').textContent=L.lead;$('lAmt').textContent=L.amt;$('tMe').textContent=L.me;$('tThem').textContent=L.them;
     $('lBuyer').textContent=L.buyer;$('lEmail').textContent=L.email;$('lTo').textContent=L.to;$('lToEmail').textContent=L.toEmail;$('lMsg').textContent=L.msg;$('secure').textContent=L.secure;
+    $('kAmt').textContent=L.kAmt;$('kSoin').textContent=L.kSoin;$('lSoin').textContent=L.lSoin;$('soinQ').placeholder=L.soinQ;if(KIND==='soin')$('lead').textContent=L.soinLead;
     $('buy').textContent=L.pay.replace('{a}',AMT?chf(AMT):L.chf);
     document.querySelectorAll('#lsw button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-l')===LANG);});
   }
   $('lsw').onclick=function(e){var b=e.target.closest('button');if(!b)return;LANG=b.getAttribute('data-l');L=T[LANG];paint();};
   $('tMe').onclick=function(){MODE='me';$('tMe').classList.add('on');$('tThem').classList.remove('on');$('themBox').classList.add('hide');};
   $('tThem').onclick=function(){MODE='them';$('tThem').classList.add('on');$('tMe').classList.remove('on');$('themBox').classList.remove('hide');};
+  function soinOpts(){var q=($('soinQ').value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');var by={};SOINS.forEach(function(s,i){var k=s.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');if(q&&k.indexOf(q)<0&&(s.menu||'').toLowerCase().indexOf(q)<0)return;(by[s.menu||'']=by[s.menu||'']||[]).push('<option value="'+i+'">'+s.name.replace(/</g,'&lt;')+' · '+chf(s.price)+'</option>');});
+    $('soin').innerHTML='<option value="">—</option>'+Object.keys(by).map(function(m){return '<optgroup label="'+m.replace(/"/g,'&quot;')+'">'+by[m].join('')+'</optgroup>';}).join('');if(SOIN){var ix=SOINS.indexOf(SOIN);if(ix>=0)$('soin').value=String(ix);}}
+  function pickSoin(s){SOIN=s||null;AMT=SOIN?SOIN.price:0;$('soinP').textContent=SOIN?chf(SOIN.price):'';$('buy').textContent=L.pay.replace('{a}',AMT?chf(AMT):L.chf);}
+  $('soinQ').oninput=soinOpts;$('soin').onchange=function(){pickSoin(SOINS[+this.value]);};
+  function setKind(k){KIND=k;$('kAmt').classList.toggle('on',k==='amt');$('kSoin').classList.toggle('on',k==='soin');$('amtBox').classList.toggle('hide',k!=='amt');$('soinBox').classList.toggle('hide',k!=='soin');$('lead').textContent=k==='soin'?L.soinLead:L.lead;AMT=0;SOIN=null;document.querySelectorAll('.amt').forEach(function(x){x.classList.remove('on');});$('soin').value='';$('soinP').textContent='';$('buy').textContent=L.pay.replace('{a}',L.chf);}
+  $('kind').onclick=function(e){var b=e.target.closest('button');if(b)setKind(b.getAttribute('data-k'));};
   $('amts').onclick=function(e){var a=e.target.closest('.amt');if(!a)return;AMT=+a.getAttribute('data-a');document.querySelectorAll('.amt').forEach(function(x){x.classList.toggle('on',x===a);});$('buy').textContent=L.pay.replace('{a}',chf(AMT));};
   $('buy').onclick=async function(){
     var err=$('err');err.classList.add('hide');
     var email=$('email').value.trim(),toEmail=$('toEmail').value.trim();
-    if(!AMT){err.textContent=L.errAmt;err.classList.remove('hide');return;}
+    if(!AMT){err.textContent=KIND==='soin'?L.errSoin:L.errAmt;err.classList.remove('hide');return;}
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err.textContent=L.errEmail;err.classList.remove('hide');return;}
     if(MODE==='them'&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(toEmail)){err.textContent=L.errTo;err.classList.remove('hide');return;}
     var btn=$('buy');btn.disabled=true;
     try{
-      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'gift',blogId:B,amount:AMT/100,buyer:$('buyer').value.trim(),email:email,to:MODE==='them'?$('to').value.trim():'',toEmail:MODE==='them'?toEmail:'',message:$('message').value.trim(),lang:LANG})});
+      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'gift',blogId:B,amount:AMT/100,service:KIND==='soin'&&SOIN?SOIN.name:undefined,buyer:$('buyer').value.trim(),email:email,to:MODE==='them'?$('to').value.trim():'',toEmail:MODE==='them'?toEmail:'',message:$('message').value.trim(),lang:LANG})});
       var j=await r.json();
       if(!r.ok||!j.url){err.textContent=j.error||'Erreur';err.classList.remove('hide');btn.disabled=false;return;}
       var top=false;try{top=window.parent!==window;}catch(e){top=true;}
@@ -114,7 +127,7 @@
     paint();
     if(QS.get('s')&&QS.get('paid')){$('form').classList.add('hide');$('done').classList.remove('hide');$('dTitle').textContent=L.wait;$('dCodeWrap').style.display='none';$('dBook').style.display='none';
       for(var i=0;i<8;i++){try{var r3=await fetch('/api/stripe?action=session&b='+encodeURIComponent(B)+'&s='+encodeURIComponent(QS.get('s')));var k=await r3.json();}catch(e){k={}}
-        if(k.state==='paid'&&k.code){$('dTitle').textContent=L.thanks;$('dAmt').textContent=chf(k.amount);$('dCode').textContent=k.code;$('dCodeWrap').style.display='';$('dTxt').textContent=(k.toEmail?L.sent.replace('{e}',k.toEmail):L.yours.replace('{e}',QS.get('e')||''));
+        if(k.state==='paid'&&k.code){$('dTitle').textContent=L.thanks;$('dAmt').textContent=k.service?k.service:chf(k.amount);if(k.service)$('dAmt').style.fontSize='26px';if(k.bon){var bn=$('dBon');bn.href=k.bon+(LANG==='en'?'&lang=en':'');bn.textContent=L.bon;bn.style.display='inline-block';}$('dCode').textContent=k.code;$('dCodeWrap').style.display='';$('dTxt').textContent=(k.toEmail?L.sent.replace('{e}',k.toEmail):L.yours.replace('{e}',QS.get('e')||''));
           var bk=$('dBook');bk.textContent=L.book;bk.href='/reserver.html?b='+encodeURIComponent(B)+'&v=beauty&name='+encodeURIComponent(BRAND)+'&gift='+encodeURIComponent(k.code)+(LANG==='en'?'&lang=en':'');bk.style.display='inline-block';return;}
         if(k.state==='expired'){$('dTitle').textContent=L.exp;return;}
         await new Promise(function(r){setTimeout(r,2500);});}
@@ -123,6 +136,9 @@
     if(!CFG||!CFG.enabled){$('form').classList.add('hide');$('off').classList.remove('hide');$('offTxt').textContent=L.off;return;}
     var am=CFG.giftAmounts||[50,100,200,300,500];
     $('amts').innerHTML=am.map(function(a){return '<button type="button" class="amt" data-a="'+(a*100)+'">'+a+'<small>CHF</small></button>';}).join('');
+    try{var r4=await fetch('/api/stripe?action=giftSoins&b='+encodeURIComponent(B));var s4=await r4.json();SOINS=s4.soins||[];}catch(e){SOINS=[];}
+    if(!SOINS.length)$('kind').classList.add('hide');soinOpts();
+    var pre=QS.get('soin');if(pre&&SOINS.length){var key=function(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();};var hit=SOINS.filter(function(s){return key(s.name)===key(pre);})[0]||SOINS.filter(function(s){return key(s.name).indexOf(key(pre))>=0;})[0];setKind('soin');if(hit){pickSoin(hit);$('soin').value=String(SOINS.indexOf(hit));}}
   }
   init();
 })();
