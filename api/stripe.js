@@ -267,7 +267,7 @@ module.exports = async function handler(req, res) {
       const eligRest = sp.rest.filter(function (n) { const d = carte.filter(function (x) { return x && nkey(x.name) === nkey(n); })[0]; return !(d && d.promo); });
       const off = mb.pct ? Math.round(quoteFor(carte, eligRest).total * mb.pct / 100) : 0;
       qt.total = all.total; qt.items = all.items; qt.unknown = qt.unknown || all.unknown;
-      Object.assign(qt, { giftUse: 0, memberNo: mb.number, memberClub: mb.club_name, memberUse: sp.covered.length, memberItems: sp.covered, memberIncl: sp.use, memberValue: quoteFor(carte, sp.covered).total, memberPct: mb.pct || 0, memberOff: off });
+      Object.assign(qt, { giftUse: 0, memberNo: mb.number, memberClub: mb.club_name, memberUse: sp.covered.length, memberItems: sp.covered, memberIncl: sp.use, memberValue: quoteFor(carte, sp.covered).total, memberPct: mb.pct || 0, memberOff: off, memberPrio: CLUBS.some(function (c) { return String(c.id) === String(mb.club_id) && c.priority; }) });
       if (qt.kind === "full") qt.due = Math.max(0, restTotal - off);
       else if (qt.kind === "deposit") qt.due = Math.round(Math.max(0, restTotal - off) * qt.pct / 100);
       if (!sp.rest.length) { qt.kind = "member"; qt.due = 0; }
@@ -312,7 +312,7 @@ module.exports = async function handler(req, res) {
     const hold = await bookCall(Object.assign({}, bk, { blogId: blogId, hold: true, lang: lang }));
     if (hold.code !== 200 || !hold.body || !hold.body.ok) return json(res, hold.code || 409, hold.body || { error: "Créneau indisponible" });
     const resaId = String(hold.body.id);
-    const giftSet = Object.assign({}, qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {}, qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {}, qt.promoCode ? { promo_code: qt.promoCode, promo_amount: qt.promoOff } : {}, qt.voucher ? { voucher: qt.voucher } : {}, qt.memberNo && qt.memberNo !== "email" ? { member_no: qt.memberNo, member_incl: qt.memberIncl || [], member_off: qt.memberOff || 0 } : {});
+    const giftSet = Object.assign({}, qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {}, qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {}, qt.promoCode ? { promo_code: qt.promoCode, promo_amount: qt.promoOff } : {}, qt.voucher ? { voucher: qt.voucher } : {}, qt.memberNo && qt.memberNo !== "email" ? { member_no: qt.memberNo, member_incl: qt.memberIncl || [], member_off: qt.memberOff || 0, member_prio: !!qt.memberPrio } : {});
     // 2*) tout couvert par les soins inclus du Privilege Club → confirmation immédiate, inclusions décomptées
     const memberOk = qt.memberNo && qt.memberNo !== "email";
     if (memberOk && (qt.kind === "member" || qt.kind === "none" || (qt.due === 0 && (qt.kind === "full" || qt.kind === "deposit")))) {
@@ -443,7 +443,7 @@ module.exports = async function handler(req, res) {
     const email = String(b.email || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: lang === "en" ? "A valid email is required." : "Un e-mail valide est requis." });
     if (!b.terms) return json(res, 400, { error: lang === "en" ? "Please accept the membership conditions." : "Merci d'accepter les conditions d'adhésion." });
-    const meta = { kind: "club", blog: blogId, lang: lang, clubId: cl.id, name: String(b.name || "").slice(0, 80), phone: String(b.phone || "").slice(0, 40) };
+    const meta = { kind: "club", blog: blogId, lang: lang, clubId: cl.id, name: String(b.name || "").slice(0, 80), phone: String(b.phone || "").slice(0, 40), bday: bdayNorm(b.birthday) || "" };
     const back = BASE_URL + "/club.html?b=" + encodeURIComponent(blogId) + (lang === "en" ? "&lang=en" : "");
     const ss = await S.call("POST", "/v1/checkout/sessions", {
       mode: "subscription", customer_email: email, locale: lang === "en" ? "en" : "fr", metadata: meta,
@@ -595,8 +595,8 @@ module.exports = async function handler(req, res) {
   // ---------- Privilege Club : gestion des membres ----------
   const ownerCtx = { brand: brand, replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", blog: blogId, terms: String(cfg.clubTerms || ""), phone: cfg.phone || "" };
   if (action === "memberList") {
-    const g = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,number,club_id,club_name,price,name,email,phone,status,pay_mode,period_start,period_end,min_until,cancel_at,incl,pct,pct_products,notes,log,created_at&order=created_at.desc&limit=500");
-    const list = (g.ok ? g.data : []).map(function (m) { return Object.assign({}, m, { card: BASE_URL + "/membre.html?b=" + encodeURIComponent(blogId) + "&m=" + encodeURIComponent(memberTokMake(m.id, blogId)) }); });
+    const g = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,number,club_id,club_name,price,name,email,phone,status,pay_mode,period_start,period_end,min_until,cancel_at,incl,pct,pct_products,notes,log,created_at,birthday&order=created_at.desc&limit=500");
+    const list = (g.ok ? g.data : []).map(function (m) { const c0 = CLUBS.filter(function (c) { return String(c.id) === String(m.club_id); })[0]; return Object.assign({}, m, { prio: !!(c0 && c0.priority), card: BASE_URL + "/membre.html?b=" + encodeURIComponent(blogId) + "&m=" + encodeURIComponent(memberTokMake(m.id, blogId)) }); });
     return json(res, 200, { ok: true, members: list });
   }
   if (action === "memberAdd") {
@@ -605,7 +605,7 @@ module.exports = async function handler(req, res) {
     if (!cl) return json(res, 400, { error: "Club introuvable" });
     const email = String(b.email || "").trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "E-mail valide requis" });
     const start = /^\d{4}-\d{2}-\d{2}$/.test(String(b.start || "")) ? new Date(b.start + "T12:00:00Z") : new Date();
-    const mb = await createMember(URL_, KEY, blogId, { club: cl, name: String(b.name || "").slice(0, 80), email: email, phone: String(b.phone || "").slice(0, 40), lang: (b.memberLang === "en" ? "en" : (cfg.lang === "en" ? "en" : "fr")), pay_mode: "manual", start: start, via: String(b.via || "manuel"), paid: b.paid !== false });
+    const mb = await createMember(URL_, KEY, blogId, { club: cl, name: String(b.name || "").slice(0, 80), email: email, phone: String(b.phone || "").slice(0, 40), birthday: bdayNorm(b.birthday), lang: (b.memberLang === "en" ? "en" : (cfg.lang === "en" ? "en" : "fr")), pay_mode: "manual", start: start, via: String(b.via || "manuel"), paid: b.paid !== false });
     if (!mb) return json(res, 500, { error: "Membre non créé" });
     await sendClubEmails(Object.assign({}, mb, ownerCtx), "welcome");
     return json(res, 200, { ok: true, member: mb });
@@ -645,7 +645,7 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: u.ok, member: u.ok && u.data && u.data[0] });
   }
   if (action === "memberNote") {
-    const u = await sb(URL_, KEY, "members?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ notes: String(b.notes || "").slice(0, 1000), updated_at: new Date().toISOString() }) });
+    const u = await sb(URL_, KEY, "members?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(Object.assign(b.birthday !== undefined ? { birthday: bdayNorm(b.birthday) } : {}, b.notes !== undefined || b.birthday === undefined ? { notes: String(b.notes || "").slice(0, 1000) } : {}, { updated_at: new Date().toISOString() })) });
     return json(res, 200, { ok: u.ok });
   }
   if (action === "memberCard") {
@@ -757,7 +757,7 @@ async function finalize(URL_, KEY, acct, sess) {
     const sub = subR.ok ? subR.data : {};
     const ps = sub.current_period_start ? new Date(sub.current_period_start * 1000) : new Date();
     const pe = sub.current_period_end ? new Date(sub.current_period_end * 1000) : (function () { const d = new Date(ps); d.setMonth(d.getMonth() + 1); return d; })();
-    const mb = await createMember(URL_, KEY, m.blog, { club: cl, name: m.name || (sess.customer_details && sess.customer_details.name) || "", email: (sess.customer_details && sess.customer_details.email) || sess.customer_email || "", phone: m.phone || "", lang: lang, pay_mode: "stripe", start: ps, end: pe, via: "stripe", paid: true, stripe_customer: typeof sess.customer === "string" ? sess.customer : (sess.customer && sess.customer.id) || "", stripe_sub: String(sess.subscription), stripe_session: sess.id, amount: sess.amount_total });
+    const mb = await createMember(URL_, KEY, m.blog, { club: cl, name: m.name || (sess.customer_details && sess.customer_details.name) || "", email: (sess.customer_details && sess.customer_details.email) || sess.customer_email || "", phone: m.phone || "", birthday: bdayNorm(m.bday), lang: lang, pay_mode: "stripe", start: ps, end: pe, via: "stripe", paid: true, stripe_customer: typeof sess.customer === "string" ? sess.customer : (sess.customer && sess.customer.id) || "", stripe_sub: String(sess.subscription), stripe_session: sess.id, amount: sess.amount_total });
     if (!mb) return { error: "membre non créé" };
     await sendClubEmails(Object.assign({}, mb, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", blog: m.blog, terms: String(cfg.clubTerms || ""), phone: cfg.phone || "" }), "welcome");
     return { number: mb.number, club: mb.club_name, periodEnd: mb.period_end, amount: sess.amount_total };
@@ -813,6 +813,8 @@ async function sendGiftEmails(g) {
 }
 
 // ---------- Privilege Club : helpers ----------
+// Anniversaire : jour + mois seulement (« 14/03 » → « 03-14 »), sans l'année
+function bdayNorm(v) { const m = String(v || "").trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})$|^(\d{1,2})[\/.\- ](\d{1,2})/); if (!m) return null; const d = parseInt(m[1] ? m[3] : m[4], 10), mo = parseInt(m[1] ? m[2] : m[5], 10); if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null; return String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0"); }
 // Décompte des soins inclus d'une réservation (par nom d'inclusion), journalisé ; idempotent par réservation
 async function consumeMember(URL_, KEY, blog, number, use, resaId) {
   const r = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blog) + "&number=eq." + encodeURIComponent(number) + "&select=*");
@@ -850,7 +852,7 @@ async function createMember(URL_, KEY, blog, o) {
   for (let tries = 0; tries < 3; tries++) {
     const row = { blog_id: blog, number: "HC-" + year + "-" + String(n + tries).padStart(4, "0"), club_id: o.club.id, club_name: o.club.name, price: (o.club.price || 0) * 100, name: o.name || "", email: o.email || "", phone: o.phone || "", lang: o.lang || "fr",
       status: "active", pay_mode: o.pay_mode || "manual", stripe_customer: o.stripe_customer || null, stripe_sub: o.stripe_sub || null, stripe_session: o.stripe_session || null,
-      started_at: ps.toISOString(), period_start: ps.toISOString(), period_end: pe.toISOString(), min_until: mu.toISOString().slice(0, 10), incl: inclFresh(o.club), pct: o.club.pct || 0, pct_products: o.club.pctProducts || 0,
+      started_at: ps.toISOString(), period_start: ps.toISOString(), period_end: pe.toISOString(), min_until: mu.toISOString().slice(0, 10), incl: inclFresh(o.club), pct: o.club.pct || 0, pct_products: o.club.pctProducts || 0, birthday: o.birthday || null,
       log: [{ at: new Date().toISOString(), ev: "join", via: o.via || "", paid: !!o.paid, amount: o.amount || (o.club.price || 0) * 100 }] };
     const ins = await sb(URL_, KEY, "members", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
     if (ins.ok && Array.isArray(ins.data) && ins.data[0]) return ins.data[0];
