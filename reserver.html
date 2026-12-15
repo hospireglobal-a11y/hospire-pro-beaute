@@ -476,7 +476,7 @@ $('giftApply').onclick=async function(){
     if(j.ok&&j.type==='promo'){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('promoOk').replace('{c}',code).replace('{a}',j.pct?j.pct+' %':chfTxt((j.chf||0)*100));}
     else if(j.ok&&j.type==='member'){GIFT=code;m.style.color='var(--vert)';var lf=(j.incl||[]).filter(function(i){return i.left>0;}).map(function(i){return i.name+' ×'+i.left;}).join(', ')||'0';m.textContent=payT('memberOk').replace('{c}',j.club).replace('{l}',lf)+(j.pct?' · −'+j.pct+' %':'');}
     else if(j.ok&&j.type==='pack'){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('packOk').replace('{n}',j.name).replace('{l}',j.left);}
-    else if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance));}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
+    else if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance))+(j.service?' · '+j.service:'');}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
   }catch(e){m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
   m.style.display='block';await payQuote();
 };
