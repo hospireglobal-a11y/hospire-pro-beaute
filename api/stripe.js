@@ -160,6 +160,11 @@ module.exports = async function handler(req, res) {
     const d = (sc.data && sc.data[0] && sc.data[0].data) || {};
     return Array.isArray(d.carte) ? d.carte : [];
   }
+  // soins qu'on peut offrir : visibles, avec un prix, hors offres spéciales (liste restreinte possible via cfg.giftServices)
+  function giftable(carte) {
+    const only = Array.isArray(cfg.giftServices) && cfg.giftServices.length ? cfg.giftServices.map(nkey) : null;
+    return carte.filter(function (d) { return d && d.name && !d.off && !d.promo && S.cents(d.price) > 0 && !/offres?\s+sp[ée]ciales?/i.test(String(d.menu || "")) && (!only || only.indexOf(nkey(d.name)) >= 0); });
+  }
   function quoteFor(carte, names) {
     const items = names.map(function (n) { const k = nkey(n); return carte.filter(function (d) { return d && nkey(d.name) === k; })[0] || { name: n, price: "" }; });
     let total = 0, unknown = false, kind = "none";
@@ -244,10 +249,21 @@ module.exports = async function handler(req, res) {
     else { out.due = qt.due - use; if (out.due <= 0) { out.due = 0; out.kind = qt.kind === "deposit" ? "deposit" : "full"; out.giftOnly = true; } }
     return out;
   }
+  // Soins qu'on peut offrir (page cadeau.html, onglet « Un soin »)
+  if (action === "giftSoins" && req.method === "GET") {
+    return json(res, 200, { ok: true, soins: giftable(await carteItems()).map(function (d) { return { name: d.name, price: S.cents(d.price), menu: d.menu || "", dur: d.dur || 0 }; }) });
+  }
+  // Bon cadeau imprimable (bon.html?b=&g=<id.signature>) : champs explicites, jamais les e-mails
+  if (action === "giftView" && req.method === "GET") {
+    const id = giftTokRead(String(q.g || ""), blogId); if (!id) return json(res, 404, { error: "Lien invalide" });
+    const r = await sb(URL_, KEY, "gift_cards?id=eq." + encodeURIComponent(id) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=code,amount,balance,status,service,to_name,buyer_name,message,expires_at,lang,created_at");
+    const x = r.ok && Array.isArray(r.data) && r.data[0]; if (!x) return json(res, 404, { error: "Carte introuvable" });
+    return json(res, 200, { ok: true, brand: brand, phone: cfg.phone || "", book: BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(brand) + "&gift=" + encodeURIComponent(x.code), code: x.code, amount: x.amount, balance: x.balance, status: x.status, service: x.service || "", to_name: x.to_name || "", buyer_name: x.buyer_name || "", message: x.message || "", expires_at: x.expires_at, lang: x.lang || "" });
+  }
   if (action === "giftCheck" && req.method === "GET") {
     const c = await codeRow(q.code);
     if (!c) return json(res, 200, { ok: false });
-    if (c.type === "gift") return json(res, 200, { ok: true, type: "gift", balance: c.row.balance, amount: c.row.amount, expires: c.row.expires_at });
+    if (c.type === "gift") return json(res, 200, { ok: true, type: "gift", balance: c.row.balance, amount: c.row.amount, expires: c.row.expires_at, service: c.row.service || "" });
     if (c.type === "pack") return json(res, 200, { ok: true, type: "pack", name: c.row.pack_name, left: c.row.left, sessions: c.row.sessions, items: c.row.items || [], expires: c.row.expires_at });
     if (c.type === "member") return json(res, 200, { ok: true, type: "member", club: c.row.club_name, pct: c.row.pct || 0, incl: (Array.isArray(c.row.incl) ? c.row.incl : []).map(function (i) { return { name: i.name, left: Math.max(0, (i.qty || 0) - (i.used || 0)) }; }) });
     return json(res, 200, { ok: true, type: "promo", label: c.row.label, pct: c.row.pct, chf: c.row.chf });
@@ -400,16 +416,23 @@ module.exports = async function handler(req, res) {
 
   if (action === "gift" && req.method === "POST") {
     if (!ENABLED) return json(res, 400, { error: lang === "en" ? "Gift cards are not available online yet." : "Les cartes cadeaux ne sont pas encore disponibles en ligne." });
-    const amt = Math.round(parseFloat(b.amount) || 0) * 100;
-    const allowed = (Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500]).map(function (x) { return Math.round(x) * 100; });
-    if (allowed.indexOf(amt) < 0) return json(res, 400, { error: "Montant invalide" });
+    let amt = Math.round(parseFloat(b.amount) || 0) * 100, service = "";
+    if (b.service) {
+      // carte cadeau « soin » : le prix est celui de la carte au moment de l'achat
+      const d = giftable(await carteItems()).filter(function (x) { return nkey(x.name) === nkey(b.service); })[0];
+      if (!d) return json(res, 400, { error: lang === "en" ? "This treatment cannot be offered online." : "Ce soin ne peut pas être offert en ligne." });
+      amt = S.cents(d.price); service = d.name;
+    } else {
+      const allowed = (Array.isArray(cfg.giftAmounts) && cfg.giftAmounts.length ? cfg.giftAmounts : [50, 100, 200, 300, 500]).map(function (x) { return Math.round(x) * 100; });
+      if (allowed.indexOf(amt) < 0) return json(res, 400, { error: "Montant invalide" });
+    }
     const email = String(b.email || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: lang === "en" ? "A valid email is required." : "Un e-mail valide est requis." });
-    const meta = { kind: "gift", blog: blogId, lang: lang, buyer: String(b.buyer || "").slice(0, 80), to: String(b.to || "").slice(0, 80), toEmail: String(b.toEmail || "").slice(0, 120), message: String(b.message || "").slice(0, 300) };
+    const meta = { kind: "gift", blog: blogId, lang: lang, buyer: String(b.buyer || "").slice(0, 80), to: String(b.to || "").slice(0, 80), toEmail: String(b.toEmail || "").slice(0, 120), message: String(b.message || "").slice(0, 300), service: service.slice(0, 200) };
     const back = BASE_URL + "/cadeau.html?b=" + encodeURIComponent(blogId) + (lang === "en" ? "&lang=en" : "");
     const ss = await S.call("POST", "/v1/checkout/sessions", {
       mode: "payment", customer_email: email, locale: lang === "en" ? "en" : "fr", metadata: meta,
-      line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: amt, product_data: { name: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand + " · " + S.chf(amt) } } }],
+      line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: amt, product_data: { name: ((lang === "en" ? "Gift card " : "Carte cadeau ") + brand + " · " + (service ? service : S.chf(amt))).slice(0, 120) } } }],
       payment_intent_data: { metadata: meta, description: (lang === "en" ? "Gift card " : "Carte cadeau ") + brand },
       success_url: back + "&paid=1&e=" + encodeURIComponent(email) + "&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
     }, { account: ACCT });
@@ -656,8 +679,23 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: ok });
   }
   if (action === "giftList") {
-    const g = await sb(URL_, KEY, "gift_cards?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,amount,balance,status,buyer_name,buyer_email,to_name,to_email,expires_at,created_at&order=created_at.desc&limit=500");
-    return json(res, 200, { ok: true, cards: g.ok ? g.data : [] });
+    const g = await sb(URL_, KEY, "gift_cards?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,amount,balance,status,buyer_name,buyer_email,to_name,to_email,expires_at,created_at,service,via&order=created_at.desc&limit=500");
+    return json(res, 200, { ok: true, cards: (g.ok ? g.data : []).map(function (x) { return Object.assign({}, x, { bon: bonUrl(x.id, blogId) }); }) });
+  }
+  if (action === "giftAdd") {
+    // carte cadeau vendue au salon (encaissée à la caisse) : montant libre ou soin de la carte ; bon imprimable + e-mail optionnel
+    let amt = Math.round((parseFloat(b.amount) || 0) * 100), service = "";
+    if (b.service) { const d = giftable(await carteItems()).filter(function (x) { return nkey(x.name) === nkey(b.service); })[0]; if (!d) return json(res, 400, { error: "Soin introuvable (ou sans prix)" }); amt = S.cents(d.price); service = d.name; }
+    if (!(amt > 0) || amt > 500000) return json(res, 400, { error: "Montant invalide" });
+    const email = String(b.email || "").trim(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "E-mail invalide" });
+    const months = Math.min(36, Math.max(1, parseInt(b.months, 10) || 12));
+    const row = { blog_id: blogId, code: giftCode(), amount: amt, balance: amt, currency: "chf", status: "active", buyer_name: String(b.buyer || "").slice(0, 80), buyer_email: email, to_name: String(b.to || "").slice(0, 80), to_email: "", message: String(b.message || "").slice(0, 300), service: service || null, via: String(b.via || "salon").slice(0, 30), lang: b.giftLang === "en" || b.giftLang === "fr" ? b.giftLang : (cfg.lang === "en" ? "en" : "fr"), expires_at: new Date(Date.now() + months * 30.44 * 86400000).toISOString() };
+    let ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+    if (!ins.ok) { row.code = giftCode(); ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
+    const x = ins.ok && Array.isArray(ins.data) && ins.data[0]; if (!x) return json(res, 500, { error: "Carte non créée" });
+    const bon = bonUrl(x.id, blogId);
+    if (email) await sendGiftEmails(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blogId, bon: bon, theme: await siteTheme(URL_, KEY, blogId) }));
+    return json(res, 200, { ok: true, card: Object.assign({}, x, { bon: bon }) });
   }
   return json(res, 400, { error: "Action inconnue" });
 };
@@ -764,17 +802,19 @@ async function finalize(URL_, KEY, acct, sess) {
   }
   if (m.kind === "gift") {
     if (sess.payment_status !== "paid") return { pending: true };
-    const ex = await sb(URL_, KEY, "gift_cards?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,code,amount,balance");
-    if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, code: ex.data[0].code, amount: ex.data[0].amount };
+    const ex = await sb(URL_, KEY, "gift_cards?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,code,amount,balance,service");
+    if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, code: ex.data[0].code, amount: ex.data[0].amount, service: ex.data[0].service || "", bon: bonUrl(ex.data[0].id, m.blog) };
     let code = giftCode();
-    const row = { blog_id: m.blog, code: code, amount: sess.amount_total, balance: sess.amount_total, currency: sess.currency || "chf", status: "active", buyer_name: m.buyer || "", buyer_email: sess.customer_details && sess.customer_details.email || sess.customer_email || "", to_name: m.to || "", to_email: m.toEmail || "", message: m.message || "", lang: lang, stripe_session: sess.id, stripe_pi: sess.payment_intent || null, expires_at: new Date(Date.now() + 365 * 86400000).toISOString() };
+    const row = { blog_id: m.blog, code: code, amount: sess.amount_total, balance: sess.amount_total, currency: sess.currency || "chf", status: "active", buyer_name: m.buyer || "", buyer_email: sess.customer_details && sess.customer_details.email || sess.customer_email || "", to_name: m.to || "", to_email: m.toEmail || "", message: m.message || "", service: m.service || null, lang: lang, stripe_session: sess.id, stripe_pi: sess.payment_intent || null, expires_at: new Date(Date.now() + 365 * 86400000).toISOString() };
     let ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
     if (!ins.ok) { row.code = code = giftCode(); ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
     if (!ins.ok) return { error: "carte non créée" };
+    const gid = Array.isArray(ins.data) && ins.data[0] ? ins.data[0].id : null;
     const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
     const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
-    await sendGiftEmails(Object.assign({}, row, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog }));
-    return { code: code, amount: sess.amount_total, toEmail: row.to_email };
+    const theme = await siteTheme(URL_, KEY, m.blog);
+    await sendGiftEmails(Object.assign({}, row, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog, bon: gid ? bonUrl(gid, m.blog) : "", theme: theme }));
+    return { code: code, amount: sess.amount_total, toEmail: row.to_email, service: row.service || "", bon: gid ? bonUrl(gid, m.blog) : "" };
   }
   return { ignored: true };
 }
@@ -785,18 +825,20 @@ async function sendGiftEmails(g) {
   const en = g.lang === "en";
   const amount = S.chf(g.amount), exp = new Date(g.expires_at).toLocaleDateString(en ? "en-GB" : "fr-CH", { day: "numeric", month: "long", year: "numeric" });
   const book = BASE_URL + "/reserver.html?b=" + encodeURIComponent(g.blog) + "&v=beauty&name=" + encodeURIComponent(g.brand) + "&gift=" + encodeURIComponent(g.code) + (en ? "&lang=en" : "");
+  const th = g.theme || {}, cInk = th.ink || "#4A333A", cBg = th.bg || "#FCF5F3", cLine = th.line || "#F4E4E8", cMuted = th.muted || "#B295A0", cAcc = th.accent || "#B5567F", cBtn = th.dark || th.accent || "#B5567F";
   function card(title, intro) {
-    return '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#4A333A">' +
-      '<div style="background:#FCF5F3;border:1px solid #F4E4E8;border-radius:16px;padding:26px 28px;text-align:center">' +
-      '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#B295A0">' + esc(g.brand) + '</div>' +
+    return '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:' + cInk + '">' +
+      '<div style="background:' + cBg + ';border:1px solid ' + cLine + ';border-radius:16px;padding:26px 28px;text-align:center">' +
+      '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:' + cMuted + '">' + esc(g.brand) + '</div>' +
       '<div style="font-family:Georgia,serif;font-size:26px;margin:10px 0 4px">' + title + '</div>' +
-      '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:#B5567F;margin:10px 0">' + amount + '</div>' +
+      (g.service ? '<div style="font-family:Georgia,serif;font-size:24px;font-weight:700;color:' + cAcc + ';margin:12px 0 2px">' + esc(g.service) + '</div><div style="font-size:13px;color:' + cMuted + ';margin-bottom:8px">' + (en ? "Value " : "Valeur ") + amount + '</div>' : '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:' + cAcc + ';margin:10px 0">' + amount + '</div>') +
       '<div style="font-size:13px;color:#8C857A">' + (en ? "Code" : "Code") + '</div>' +
-      '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed #E88FA8;border-radius:10px;padding:10px 14px;display:inline-block;margin:6px 0 14px">' + esc(g.code) + '</div>' +
+      '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed ' + cAcc + ';border-radius:10px;padding:10px 14px;display:inline-block;margin:6px 0 14px">' + esc(g.code) + '</div>' +
       (g.message ? '<p style="font-style:italic;font-size:15px;line-height:1.6;margin:8px 0 14px">« ' + esc(g.message) + ' »</p>' : '') +
       '<p style="font-size:14px;line-height:1.6;margin:0 0 16px">' + intro + '</p>' +
-      '<a href="' + esc(book) + '" style="display:inline-block;background:#B5567F;color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + (en ? "Book with this gift card" : "Réserver avec cette carte") + '</a>' +
-      '<p style="font-size:12px;color:#8C857A;margin:16px 0 0">' + (en ? "Valid until " : "Valable jusqu'au ") + esc(exp) + (en ? " · usable in one or several visits, on all treatments." : " · utilisable en une ou plusieurs fois, sur tous les soins.") + '</p>' +
+      '<a href="' + esc(book) + '" style="display:inline-block;background:' + cBtn + ';color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + (en ? "Book with this gift card" : "Réserver avec cette carte") + '</a>' +
+      (g.bon ? '<p style="margin:12px 0 0"><a href="' + esc(g.bon) + '" style="color:' + cAcc + ';font-size:13px;font-weight:600">' + (en ? "Print the gift voucher" : "Imprimer le bon cadeau") + '</a></p>' : '') +
+      '<p style="font-size:12px;color:#8C857A;margin:16px 0 0">' + (en ? "Valid until " : "Valable jusqu'au ") + esc(exp) + (g.service ? (en ? " · valid for this treatment, or as credit of the same value on any treatment." : " · valable pour ce soin, ou en crédit de même valeur sur tous les soins.") : (en ? " · usable in one or several visits, on all treatments." : " · utilisable en une ou plusieurs fois, sur tous les soins.")) + '</p>' +
       '</div></div>';
   }
   async function send(to, subject, html) {
@@ -811,6 +853,12 @@ async function sendGiftEmails(g) {
   }
   return ok;
 }
+
+// ---------- Bon cadeau imprimable ----------
+function giftTokMake(id, blog) { return id + "." + crypto.createHmac("sha256", (process.env.MANAGE_SECRET || process.env.SUPABASE_SERVICE_KEY || "")).update("gift:" + id + ":" + blog).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 24); }
+function giftTokRead(t, blog) { const id = String(t || "").split(".")[0]; if (!id || !/^[\w-]{1,64}$/.test(id)) return null; const a = Buffer.from(giftTokMake(id, blog)), b = Buffer.from(String(t)); return a.length === b.length && crypto.timingSafeEqual(a, b) ? id : null; }
+function bonUrl(id, blog) { return BASE_URL + "/bon.html?b=" + encodeURIComponent(blog) + "&g=" + encodeURIComponent(giftTokMake(id, blog)); }
+async function siteTheme(URL_, KEY, blog) { try { const r = await sb(URL_, KEY, "site_content?blog_id=eq." + encodeURIComponent(blog) + "&select=data"); const t = (r.data && r.data[0] && r.data[0].data && r.data[0].data.theme) || {}; const o = {}; ["bg", "ink", "muted", "line", "accent", "dark"].forEach(function (k) { if (/^#[0-9a-f]{3,8}$/i.test(String(t[k] || ""))) o[k] = t[k]; }); return o; } catch (e) { return {}; } }
 
 // ---------- Privilege Club : helpers ----------
 // Anniversaire : jour + mois seulement (« 14/03 » → « 03-14 »), sans l'année
