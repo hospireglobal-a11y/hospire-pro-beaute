@@ -139,13 +139,13 @@ module.exports = async function handler(req, res) {
     deposit: "Deposit", full: "Payment", card: "Card guarantee", gift: "Gift card", noShow: "No-show fee", refund: "Refund",
     payDeposit: function (p) { return p + "% deposit paid online, balance at the salon"; }, payFull: "Paid online", payCard: "Card registered as guarantee", payGift: "Paid with gift card",
     giftSubj: "Your gift card", giftTo: "You've received a gift card",
-    payPack: function (n, used, tot, left) { return "Pack " + n + " · session " + used + "/" + tot + " used · " + left + " left"; }, packSubj: "Your session pack",
+    payPack: function (n, used, tot, left) { return "Pack " + n + " · session " + used + "/" + tot + " used · " + left + " left"; }, member: function (club, no, k) { return club + " · " + no + " · " + k + " included treatment(s)"; }, packSubj: "Your session pack",
     voucher: "Partner voucher", promo: "Promo code", promoSalon: "to apply at the salon", order: "Order"
   } : {
     deposit: "Acompte", full: "Paiement", card: "Carte en garantie", gift: "Carte cadeau", noShow: "Frais de non-présentation", refund: "Remboursement",
     payDeposit: function (p) { return "Acompte de " + p + " % payé en ligne, solde au salon"; }, payFull: "Payé en ligne", payCard: "Carte enregistrée en garantie", payGift: "Payé avec une carte cadeau",
     giftSubj: "Votre carte cadeau", giftTo: "Vous avez reçu une carte cadeau",
-    payPack: function (n, used, tot, left) { return "Pack " + n + " · séance " + used + "/" + tot + " utilisée · reste " + left; }, packSubj: "Votre pack de séances",
+    payPack: function (n, used, tot, left) { return "Pack " + n + " · séance " + used + "/" + tot + " utilisée · reste " + left; }, member: function (club, no, k) { return club + " · " + no + " · " + k + " soin(s) inclus"; }, packSubj: "Votre pack de séances",
     voucher: "Bon partenaire", promo: "Code promo", promoSalon: "à appliquer au salon", order: "Commande"
   };
 
@@ -186,11 +186,33 @@ module.exports = async function handler(req, res) {
     if (x.expires_at && new Date(x.expires_at).getTime() < Date.now()) return null;
     return x;
   }
-  // un code peut être une carte cadeau ou un pack : on regarde les deux
+  // Privilege Club : n° de membre (HC-2026-0001) saisi dans le champ code ; mois en cours payé
+  async function memberRow(code) {
+    const k = String(code || "").toUpperCase().replace(/\s+/g, ""); if (!/^HC-\d{4}-\d{3,6}$/.test(k)) return null;
+    const g = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&number=eq." + encodeURIComponent(k) + "&select=*");
+    const x = g.ok && Array.isArray(g.data) && g.data[0];
+    if (!x || x.status !== "active") return null;
+    if (x.period_end && new Date(x.period_end).getTime() < Date.now()) return null;
+    return x;
+  }
+  // soins de la carte acceptés pour une inclusion : son nom + incl[].items du club (correspondances)
+  function inclNames(mb, inc) {
+    const c0 = CLUBS.filter(function (c) { return String(c.id) === String(mb.club_id); })[0];
+    const ci = c0 && Array.isArray(c0.incl) ? c0.incl.filter(function (i) { return i && nkey(i.name) === nkey(inc.name); })[0] : null;
+    return [inc.name].concat(ci && Array.isArray(ci.items) ? ci.items : []).map(nkey);
+  }
+  function splitMember(names, mb) {
+    const left = (Array.isArray(mb.incl) ? mb.incl : []).map(function (i) { return { i: i, left: Math.max(0, (parseInt(i.qty, 10) || 0) - (parseInt(i.used, 10) || 0)), ok: inclNames(mb, i) }; });
+    const covered = [], rest = [], use = [];
+    names.forEach(function (n) { const k = nkey(n); const it = left.filter(function (x) { return x.left > 0 && x.ok.indexOf(k) >= 0; })[0]; if (it) { it.left--; covered.push(n); use.push(it.i.name); } else rest.push(n); });
+    return { covered: covered, rest: rest, use: use };
+  }
+  // un code peut être une carte cadeau, un pack, un code promo ou un n° de membre
   async function codeRow(code) {
     const g = await giftRow(code); if (g) return { type: "gift", row: g };
     const p = await packRow(code); if (p) return { type: "pack", row: p };
     const pr = promoRow(code); if (pr) return { type: "promo", row: pr };
+    const mb = await memberRow(code); if (mb) return { type: "member", row: mb };
     return null;
   }
   // remise d'un code promo sur un devis (sur les soins éligibles, ou tout le panier)
@@ -227,14 +249,31 @@ module.exports = async function handler(req, res) {
     if (!c) return json(res, 200, { ok: false });
     if (c.type === "gift") return json(res, 200, { ok: true, type: "gift", balance: c.row.balance, amount: c.row.amount, expires: c.row.expires_at });
     if (c.type === "pack") return json(res, 200, { ok: true, type: "pack", name: c.row.pack_name, left: c.row.left, sessions: c.row.sessions, items: c.row.items || [], expires: c.row.expires_at });
+    if (c.type === "member") return json(res, 200, { ok: true, type: "member", club: c.row.club_name, pct: c.row.pct || 0, incl: (Array.isArray(c.row.incl) ? c.row.incl : []).map(function (i) { return { name: i.name, left: Math.max(0, (i.qty || 0) - (i.used || 0)) }; }) });
     return json(res, 200, { ok: true, type: "promo", label: c.row.label, pct: c.row.pct, chf: c.row.chf });
   }
   // devis complet : panier + code (carte cadeau ou pack)
-  async function fullQuote(names, code, voucher) {
+  async function fullQuote(names, code, voucher, email) {
     const carte = await carteItems();
     if (String(voucher || "").trim()) { const q0 = quoteFor(carte, names); return Object.assign(q0, { kind: "voucher", due: 0, voucher: String(voucher).trim().slice(0, 80), giftUse: 0 }); }
     const c = await codeRow(code);
     if (c && c.type === "promo") return applyPromo(quoteFor(carte, names), carte, names, c.row);
+    if (c && c.type === "member") {
+      const mb = c.row;
+      if (email && String(mb.email || "").toLowerCase().trim() !== String(email).toLowerCase().trim()) return Object.assign(quoteFor(carte, names), { giftUse: 0, memberNo: "email" });
+      const sp = splitMember(names, mb);
+      const all = quoteFor(carte, names), qt = quoteFor(carte, sp.rest), restTotal = qt.total;
+      // remise membre sur les soins additionnels (hors offres déjà remisées)
+      const eligRest = sp.rest.filter(function (n) { const d = carte.filter(function (x) { return x && nkey(x.name) === nkey(n); })[0]; return !(d && d.promo); });
+      const off = mb.pct ? Math.round(quoteFor(carte, eligRest).total * mb.pct / 100) : 0;
+      qt.total = all.total; qt.items = all.items; qt.unknown = qt.unknown || all.unknown;
+      Object.assign(qt, { giftUse: 0, memberNo: mb.number, memberClub: mb.club_name, memberUse: sp.covered.length, memberItems: sp.covered, memberIncl: sp.use, memberValue: quoteFor(carte, sp.covered).total, memberPct: mb.pct || 0, memberOff: off });
+      if (qt.kind === "full") qt.due = Math.max(0, restTotal - off);
+      else if (qt.kind === "deposit") qt.due = Math.round(Math.max(0, restTotal - off) * qt.pct / 100);
+      if (!sp.rest.length) { qt.kind = "member"; qt.due = 0; }
+      if (!sp.covered.length && !off) qt.memberNone = true;
+      return qt;
+    }
     if (c && c.type === "pack") {
       const sp = splitPack(names, c.row);
       const all = quoteFor(carte, names), qt = quoteFor(carte, sp.rest);
@@ -249,7 +288,7 @@ module.exports = async function handler(req, res) {
   }
   if (action === "quote" && req.method === "POST") {
     if (!ENABLED) return json(res, 200, { enabled: false, kind: "none", due: 0 });
-    const qt = await fullQuote(Array.isArray(b.items) ? b.items : [], b.gift, b.voucher);
+    const qt = await fullQuote(Array.isArray(b.items) ? b.items : [], b.gift, b.voucher, String(b.email || "").trim());
     return json(res, 200, Object.assign({ enabled: true, noShowPct: PAY.noShowPct, hours: PAY.hours }, qt));
   }
   async function usePack(code, n, resaId, service) {
@@ -264,15 +303,24 @@ module.exports = async function handler(req, res) {
     if (!ENABLED) return json(res, 200, { direct: true });
     const bk = b.booking || {};
     const names = String(bk.service || "").split(" + ").map(function (s) { return s.trim(); }).filter(Boolean);
-    const qt = await fullQuote(names, b.gift, b.voucher);
+    const qt = await fullQuote(names, b.gift, b.voucher, String(bk.email || "").trim() || "-");
     const g = qt.giftUse ? await giftRow(b.gift) : null;
-    if ((qt.kind === "none" && !qt.packUse && !qt.promoCode) || qt.unknown) return json(res, 200, { direct: true });
+    if (qt.memberNo === "email") return json(res, 400, { error: lang === "en" ? "This membership number is linked to another email address. Please book with the email of your membership." : "Ce numéro de membre est lié à une autre adresse e-mail. Réserve avec l'e-mail de ton adhésion." });
+    if ((qt.kind === "none" && !qt.packUse && !qt.promoCode && !qt.memberUse && !qt.memberOff) || qt.unknown) return json(res, 200, { direct: true });
     if (!bk.terms) return json(res, 400, { error: lang === "en" ? "Please accept the booking conditions." : "Merci d'accepter les conditions de réservation." });
     // 1) bloque la place
     const hold = await bookCall(Object.assign({}, bk, { blogId: blogId, hold: true, lang: lang }));
     if (hold.code !== 200 || !hold.body || !hold.body.ok) return json(res, hold.code || 409, hold.body || { error: "Créneau indisponible" });
     const resaId = String(hold.body.id);
-    const giftSet = Object.assign({}, qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {}, qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {}, qt.promoCode ? { promo_code: qt.promoCode, promo_amount: qt.promoOff } : {}, qt.voucher ? { voucher: qt.voucher } : {});
+    const giftSet = Object.assign({}, qt.giftUse ? { gift_code: qt.giftCode, gift_amount: qt.giftUse } : {}, qt.packUse ? { pack_code: qt.packCode, pack_uses: qt.packUse } : {}, qt.promoCode ? { promo_code: qt.promoCode, promo_amount: qt.promoOff } : {}, qt.voucher ? { voucher: qt.voucher } : {}, qt.memberNo && qt.memberNo !== "email" ? { member_no: qt.memberNo, member_incl: qt.memberIncl || [], member_off: qt.memberOff || 0 } : {});
+    // 2*) tout couvert par les soins inclus du Privilege Club → confirmation immédiate, inclusions décomptées
+    const memberOk = qt.memberNo && qt.memberNo !== "email";
+    if (memberOk && (qt.kind === "member" || qt.kind === "none" || (qt.due === 0 && (qt.kind === "full" || qt.kind === "deposit")))) {
+      if (qt.memberIncl && qt.memberIncl.length) await consumeMember(URL_, KEY, blogId, qt.memberNo, qt.memberIncl || [], resaId);
+      const payLine = L.member(qt.memberClub, qt.memberNo, qt.memberUse) + (qt.memberOff ? " · −" + qt.memberPct + " % (" + S.chf(qt.memberOff) + ")" + (qt.kind !== "member" && qt.due === 0 && qt.total - (qt.memberValue || 0) - qt.memberOff > 0 ? (lang === "en" ? " · balance at the salon" : " · solde au salon") : "") : "");
+      const fin = await bookCall({ blogId: blogId, action: "paid", id: resaId, _secret: KEY, payLine: payLine, set: Object.assign({ pay_status: "member", pay_amount: 0, pay_currency: "chf", paid_at: new Date().toISOString() }, giftSet) });
+      return json(res, 200, { ok: true, paid: true, id: resaId, staff: hold.body.staff, manage: (fin.body && fin.body.manage) || "", kind: "member", payLine: payLine });
+    }
     // 2-) bon partenaire (BuyClub, DeinDeal…) : déjà payé ailleurs → confirmation directe, sans carte
     if (qt.kind === "voucher") {
       const payLine = L.voucher + " " + qt.voucher;
@@ -302,7 +350,7 @@ module.exports = async function handler(req, res) {
     }
     // 3) Stripe Checkout sur le compte de l'institut
     const back = BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(String(bk.brandName || brand)) + (lang === "en" ? "&lang=en" : "");
-    const meta = Object.assign({ kind: "booking", blog: blogId, resa: resaId, pay: qt.kind, lang: lang }, qt.giftUse ? { gift: qt.giftCode, giftUse: String(qt.giftUse) } : {}, qt.packUse ? { pack: qt.packCode, packUse: String(qt.packUse) } : {}, qt.promoCode ? { promo: qt.promoCode, promoOff: String(qt.promoOff), promoPct: String(qt.promoPct || 0) } : {});
+    const meta = Object.assign({ kind: "booking", blog: blogId, resa: resaId, pay: qt.kind, lang: lang }, qt.giftUse ? { gift: qt.giftCode, giftUse: String(qt.giftUse) } : {}, qt.packUse ? { pack: qt.packCode, packUse: String(qt.packUse) } : {}, qt.promoCode ? { promo: qt.promoCode, promoOff: String(qt.promoOff), promoPct: String(qt.promoPct || 0) } : {}, qt.memberNo && qt.memberNo !== "email" ? { member: qt.memberNo, mUse: JSON.stringify(qt.memberIncl || []).slice(0, 480), mOff: String(qt.memberOff || 0) } : {});
     if (qt.promoCode) await promoCount(qt.promoCode);
     const common = {
       success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1&s={CHECKOUT_SESSION_ID}",
@@ -313,7 +361,7 @@ module.exports = async function handler(req, res) {
     if (qt.kind === "card") {
       params = Object.assign({ mode: "setup", payment_method_types: ["card"], setup_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") } }, common);
     } else {
-      const label = (qt.kind === "deposit" ? L.deposit + " " + qt.pct + " % · " : "") + names.join(" + ") + (qt.promoCode ? " · " + qt.promoCode : "");
+      const label = (qt.kind === "deposit" ? L.deposit + " " + qt.pct + " % · " : "") + names.join(" + ") + (qt.promoCode ? " · " + qt.promoCode : "") + (qt.memberNo && qt.memberNo !== "email" ? " · Privilege Club " + qt.memberNo : "");
       params = Object.assign({
         mode: "payment", line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: qt.due, product_data: { name: label.slice(0, 120), description: (brand + " · " + new Date(hold.body.sUtc).toLocaleString(lang === "en" ? "en-GB" : "fr-CH", { timeZone: cfg.tz || "Europe/Zurich", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })).slice(0, 200) } } }],
         payment_intent_data: { metadata: meta, description: brand + " · " + names.join(" + ") }
@@ -655,6 +703,11 @@ async function finalize(URL_, KEY, acct, sess) {
         payLine += " · Pack " + pk.pack_name + " (" + (lang === "en" ? "session " : "séance ") + (pk.sessions - left) + "/" + pk.sessions + ")";
       }
     }
+    if (m.member) {
+      let use = []; try { use = JSON.parse(m.mUse || "[]"); } catch (e) { use = []; }
+      if (use.length) await consumeMember(URL_, KEY, m.blog, m.member, use, x.id);
+      payLine += " · Privilege Club " + m.member + (use.length ? " (" + use.length + (lang === "en" ? " included" : " inclus") + ")" : "") + (parseInt(m.mOff, 10) ? " −" + S.chf(parseInt(m.mOff, 10)) : "");
+    }
     const fin = await bookCall({ blogId: m.blog, action: "paid", id: x.id, _secret: KEY, payLine: payLine, set: set });
     return { id: x.id, manage: (fin.body && fin.body.manage) || "", payLine: payLine };
   }
@@ -760,6 +813,18 @@ async function sendGiftEmails(g) {
 }
 
 // ---------- Privilege Club : helpers ----------
+// Décompte des soins inclus d'une réservation (par nom d'inclusion), journalisé ; idempotent par réservation
+async function consumeMember(URL_, KEY, blog, number, use, resaId) {
+  const r = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blog) + "&number=eq." + encodeURIComponent(number) + "&select=*");
+  let mb = r.ok && Array.isArray(r.data) && r.data[0]; if (!mb || !use || !use.length) return null;
+  if (resaId && (Array.isArray(mb.log) ? mb.log : []).some(function (l) { return l && l.ev === "use" && String(l.resa || "") === String(resaId); })) return { already: true };
+  let set = null;
+  use.forEach(function (name) { const u = useInclusion(set ? Object.assign({}, mb, set) : mb, name, "réservation en ligne"); if (u) set = u; });
+  if (!set) return null;
+  set.log = (Array.isArray(set.log) ? set.log : []).map(function (l, i, a) { return (i >= a.length - use.length && l.ev === "use") ? Object.assign({}, l, { resa: resaId || null }) : l; });
+  await sb(URL_, KEY, "members?id=eq." + encodeURIComponent(mb.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(set) });
+  return { ok: true };
+}
 function memberTokMake(id, blog) { return id + "." + crypto.createHmac("sha256", (process.env.MANAGE_SECRET || process.env.SUPABASE_SERVICE_KEY || "")).update("member:" + id + ":" + blog).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 24); }
 function memberTokRead(t, blog) { t = String(t || ""); const i = t.lastIndexOf("."); if (i <= 0) return null; const id = t.slice(0, i); const a = Buffer.from(memberTokMake(id, blog)), b = Buffer.from(t); return (a.length === b.length && crypto.timingSafeEqual(a, b)) ? id : null; }
 function inclFresh(cl) { return (cl && Array.isArray(cl.incl) ? cl.incl : []).map(function (i) { return { name: i.name, qty: i.qty, used: 0 }; }); }
