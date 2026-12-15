@@ -27,6 +27,7 @@
   .amt{border:1px solid var(--line);border-radius:14px;padding:14px 6px;text-align:center;font-family:'Fraunces',Georgia,serif;font-size:20px;font-weight:600;cursor:pointer;background:#fff;color:var(--ink);transition:.15s}
   .amt.on{border-color:var(--roseD);box-shadow:0 0 0 1px var(--roseD);background:var(--bg)}
   .amt small{display:block;font-family:'Inter',sans-serif;font-size:11px;color:var(--muted);font-weight:500}
+  .tierImg{display:block;width:100%;height:auto;border-radius:12px;margin:-4px 0 16px}
   .btn{border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;width:100%;background:linear-gradient(135deg,var(--rose),var(--roseD));color:#fff}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
@@ -52,7 +53,7 @@
     <p class="lead" id="lead">Une carte cadeau valable un an, sur tous les soins. Envoyée par e-mail en quelques secondes, à vous ou directement à la personne de votre choix.</p>
     <div class="kind" id="kind"><button class="on" data-k="amt" id="kAmt">Un montant</button><button data-k="soin" id="kSoin">Un soin</button></div>
     <div id="amtBox"><label id="lAmt">Montant</label>
-    <div class="amts" id="amts"></div></div>
+    <div class="amts" id="amts"></div><img class="tierImg hide" id="tierImg" alt=""></div>
     <div id="soinBox" class="hide"><div class="field"><label id="lSoin">Soin offert</label><input id="soinQ" placeholder="Rechercher un soin…" style="margin-bottom:8px"><select id="soin"></select></div><div class="soinP" id="soinP"></div></div>
     <div class="tgl"><button class="on" data-m="me" id="tMe">Je la reçois</button><button data-m="them" id="tThem">Envoyer au destinataire</button></div>
     <div class="field"><label id="lBuyer">Votre nom</label><input id="buyer" autocomplete="name"></div>
@@ -103,9 +104,9 @@
     $('soin').innerHTML='<option value="">—</option>'+Object.keys(by).map(function(m){return '<optgroup label="'+m.replace(/"/g,'&quot;')+'">'+by[m].join('')+'</optgroup>';}).join('');if(SOIN){var ix=SOINS.indexOf(SOIN);if(ix>=0)$('soin').value=String(ix);}}
   function pickSoin(s){SOIN=s||null;AMT=SOIN?SOIN.price:0;$('soinP').textContent=SOIN?chf(SOIN.price):'';$('buy').textContent=L.pay.replace('{a}',AMT?chf(AMT):L.chf);}
   $('soinQ').oninput=soinOpts;$('soin').onchange=function(){pickSoin(SOINS[+this.value]);};
-  function setKind(k){KIND=k;$('kAmt').classList.toggle('on',k==='amt');$('kSoin').classList.toggle('on',k==='soin');$('amtBox').classList.toggle('hide',k!=='amt');$('soinBox').classList.toggle('hide',k!=='soin');$('lead').textContent=k==='soin'?L.soinLead:L.lead;AMT=0;SOIN=null;document.querySelectorAll('.amt').forEach(function(x){x.classList.remove('on');});$('soin').value='';$('soinP').textContent='';$('buy').textContent=L.pay.replace('{a}',L.chf);}
+  function setKind(k){KIND=k;$('tierImg').classList.add('hide');$('kAmt').classList.toggle('on',k==='amt');$('kSoin').classList.toggle('on',k==='soin');$('amtBox').classList.toggle('hide',k!=='amt');$('soinBox').classList.toggle('hide',k!=='soin');$('lead').textContent=k==='soin'?L.soinLead:L.lead;AMT=0;SOIN=null;document.querySelectorAll('.amt').forEach(function(x){x.classList.remove('on');});$('soin').value='';$('soinP').textContent='';$('buy').textContent=L.pay.replace('{a}',L.chf);}
   $('kind').onclick=function(e){var b=e.target.closest('button');if(b)setKind(b.getAttribute('data-k'));};
-  $('amts').onclick=function(e){var a=e.target.closest('.amt');if(!a)return;AMT=+a.getAttribute('data-a');document.querySelectorAll('.amt').forEach(function(x){x.classList.toggle('on',x===a);});$('buy').textContent=L.pay.replace('{a}',chf(AMT));};
+  $('amts').onclick=function(e){var a=e.target.closest('.amt');if(!a)return;AMT=+a.getAttribute('data-a');var tr=(CFG&&CFG.giftTiers||[]).filter(function(t){return t.amount*100===AMT&&t.img;})[0],ti=$('tierImg');if(tr){ti.onerror=function(){ti.classList.add('hide');};ti.src=tr.img;ti.alt=tr.name;ti.classList.remove('hide');}else ti.classList.add('hide');document.querySelectorAll('.amt').forEach(function(x){x.classList.toggle('on',x===a);});$('buy').textContent=L.pay.replace('{a}',chf(AMT));};
   $('buy').onclick=async function(){
     var err=$('err');err.classList.add('hide');
     var email=$('email').value.trim(),toEmail=$('toEmail').value.trim();
@@ -135,7 +136,7 @@
     if(QS.get('cancelled')){$('err').textContent=L.canc;$('err').classList.remove('hide');}
     if(!CFG||!CFG.enabled){$('form').classList.add('hide');$('off').classList.remove('hide');$('offTxt').textContent=L.off;return;}
     var am=CFG.giftAmounts||[50,100,200,300,500];
-    $('amts').innerHTML=am.map(function(a){return '<button type="button" class="amt" data-a="'+(a*100)+'">'+a+'<small>CHF</small></button>';}).join('');
+    var TR=CFG.giftTiers||[];$('amts').innerHTML=am.map(function(a){var tr=TR.filter(function(t){return t.amount===a;})[0];return '<button type="button" class="amt" data-a="'+(a*100)+'">'+a+'<small>CHF'+(tr?' · '+tr.name.replace(/</g,''):'')+'</small></button>';}).join('');
     try{var r4=await fetch('/api/stripe?action=giftSoins&b='+encodeURIComponent(B));var s4=await r4.json();SOINS=s4.soins||[];}catch(e){SOINS=[];}
     if(!SOINS.length)$('kind').classList.add('hide');soinOpts();
     var pre=QS.get('soin');if(pre&&SOINS.length){var key=function(x){return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();};var hit=SOINS.filter(function(s){return key(s.name)===key(pre);})[0]||SOINS.filter(function(s){return key(s.name).indexOf(key(pre))>=0;})[0];setKind('soin');if(hit){pickSoin(hit);$('soin').value=String(SOINS.indexOf(hit));}}
