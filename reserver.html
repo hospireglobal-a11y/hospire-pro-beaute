@@ -191,7 +191,7 @@
     <label class="consent"><input type="checkbox" id="f_mkt" checked><span>Je souhaite recevoir par email les offres et actualités de l'institut (désinscription en un clic).</span></label>
     <div id="payBox" class="hide">
       <div class="paySum" id="paySum"></div>
-      <div class="giftRow"><input id="f_gift" placeholder="Code carte cadeau ou pack (optionnel)" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn ghost" id="giftApply" style="width:auto;padding:12px 16px">Appliquer</button></div>
+      <div class="giftRow"><input id="f_gift" placeholder="Code cadeau, pack ou n° membre (optionnel)" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn ghost" id="giftApply" style="width:auto;padding:12px 16px">Appliquer</button></div>
       <div id="giftMsg" style="font-size:12.5px;margin:-6px 0 10px;display:none"></div>
       <div class="giftRow"><input id="f_voucher" placeholder="N° de bon partenaire (BuyClub, DeinDeal…) — optionnel" autocomplete="off"></div>
       <label class="consent"><input type="checkbox" id="f_terms"><span id="termsTxt">J'accepte les conditions de réservation.</span></label>
@@ -423,14 +423,14 @@ function payT(k){var fr={full:'Paiement en ligne',deposit:'Acompte',card:'Carte 
   depTxt:'Acompte de {p} % payé maintenant, non remboursable en cas d’absence ou d’annulation à moins de {h} h. Solde au salon.',
   fullTxt:'Offre payée en ligne. Annulation gratuite jusqu’à {h} h avant.',
   terms:'J’accepte les conditions de réservation : annulation gratuite jusqu’à {h} h avant ; passé ce délai ou en cas d’absence, {p} % du prix (ou l’acompte) est dû.',
-  pay:'Payer {a}',save:'Enregistrer ma carte',apply:'Appliquer',giftOk:'Carte cadeau appliquée : {a} de solde.',giftNo:'Code inconnu, épuisé ou expiré.',giftUse:'Carte cadeau',packOk:'Pack {n} : {l} séance(s) restante(s).',packNo:'Ce pack ne couvre aucun soin de ta sélection.',packUse:'Pack {n} : −{k} séance(s)',pack:'Pack de séances',packTxt:'Séance(s) décomptée(s) de ton pack. Aucun paiement.',promoOk:'Code {c} appliqué : −{a}.',promoNo:'Ce code ne s’applique pas à ta sélection.',promoLine:'Code {c} : −{a}',promoSalon:'(à appliquer au salon)',voucher:'Bon partenaire',voucherTxt:'Ton bon partenaire sera contrôlé au salon. Aucun paiement ni carte demandés.',voucherPh:'N° de bon partenaire (BuyClub, DeinDeal…) — optionnel',
+  pay:'Payer {a}',save:'Enregistrer ma carte',apply:'Appliquer',giftOk:'Carte cadeau appliquée : {a} de solde.',giftNo:'Code inconnu, épuisé ou expiré.',giftUse:'Carte cadeau',packOk:'Pack {n} : {l} séance(s) restante(s).',packNo:'Ce pack ne couvre aucun soin de ta sélection.',packUse:'Pack {n} : −{k} séance(s)',pack:'Pack de séances',packTxt:'Séance(s) décomptée(s) de ton pack. Aucun paiement.',promoOk:'Code {c} appliqué : −{a}.',promoNo:'Ce code ne s’applique pas à ta sélection.',promoLine:'Code {c} : −{a}',promoSalon:'(à appliquer au salon)',voucher:'Bon partenaire',voucherTxt:'Ton bon partenaire sera contrôlé au salon. Aucun paiement ni carte demandés.',voucherPh:'N° de bon partenaire (BuyClub, DeinDeal…) — optionnel',member:'Privilege Club',memberOk:'Membre {c} reconnu·e. Soins inclus restants : {l}.',memberUse:'Soins inclus ({k})',memberOff:'Remise membre −{p} %',memberTxt:'Soin(s) inclus décompté(s) de ton adhésion. Aucun paiement.',memberEmail:'Réserve avec l’e-mail de ton adhésion.',memberNone:'Aucun soin inclus ne correspond à ta sélection ce mois-ci.',
   go:'Continuer vers le paiement sécurisé →',wait:'Vérification du paiement…',ok:'Paiement reçu',cardOk:'Carte enregistrée',pend:'Paiement en cours de validation… cette page se mettra à jour.',exp:'Le délai de paiement est dépassé : la place a été libérée. Tu peux refaire une réservation.',canc:'Paiement annulé : ta place a été libérée.',again:'Nouvelle réservation'};
   var en={full:'Online payment',deposit:'Deposit',card:'Card guarantee',gift:'Gift card',total:'Total',due:'To pay now',rest:'Balance at the salon',none:'Nothing to pay now',
   cardTxt:'No charge today. Your card is kept as a guarantee: if you don’t show up or cancel less than {h} h before, {p} % of the amount is charged.',
   depTxt:'{p} % deposit paid now, non-refundable in case of no-show or cancellation less than {h} h before. Balance at the salon.',
   fullTxt:'Offer paid online. Free cancellation up to {h} h before.',
   terms:'I accept the booking conditions: free cancellation up to {h} h before; after that or in case of no-show, {p} % of the price (or the deposit) is due.',
-  pay:'Pay {a}',save:'Register my card',apply:'Apply',giftOk:'Gift card applied: {a} balance.',giftNo:'Unknown, used-up or expired code.',giftUse:'Gift card',packOk:'Pack {n}: {l} session(s) left.',packNo:'This pack does not cover any treatment in your selection.',packUse:'Pack {n}: −{k} session(s)',pack:'Session pack',packTxt:'Session(s) deducted from your pack. Nothing to pay.',promoOk:'Code {c} applied: −{a}.',promoNo:'This code does not apply to your selection.',promoLine:'Code {c}: −{a}',promoSalon:'(applied at the salon)',voucher:'Partner voucher',voucherTxt:'Your partner voucher will be checked at the salon. No payment or card required.',voucherPh:'Partner voucher number (BuyClub, DeinDeal…) — optional',
+  pay:'Pay {a}',save:'Register my card',apply:'Apply',giftOk:'Gift card applied: {a} balance.',giftNo:'Unknown, used-up or expired code.',giftUse:'Gift card',packOk:'Pack {n}: {l} session(s) left.',packNo:'This pack does not cover any treatment in your selection.',packUse:'Pack {n}: −{k} session(s)',pack:'Session pack',packTxt:'Session(s) deducted from your pack. Nothing to pay.',promoOk:'Code {c} applied: −{a}.',promoNo:'This code does not apply to your selection.',promoLine:'Code {c}: −{a}',promoSalon:'(applied at the salon)',voucher:'Partner voucher',voucherTxt:'Your partner voucher will be checked at the salon. No payment or card required.',voucherPh:'Partner voucher number (BuyClub, DeinDeal…) — optional',member:'Privilege Club',memberOk:'{c} member recognised. Included treatments left: {l}.',memberUse:'Included treatments ({k})',memberOff:'Member discount −{p} %',memberTxt:'Included treatment(s) deducted from your membership. Nothing to pay.',memberEmail:'Please book with the email of your membership.',memberNone:'No included treatment matches your selection this month.',
   go:'Continue to secure payment →',wait:'Checking your payment…',ok:'Payment received',cardOk:'Card registered',pend:'Payment being validated… this page will update.',exp:'The payment window has expired: the slot was released. You can book again.',canc:'Payment cancelled: your slot was released.',again:'New booking'};
   return (LANG==='en'?en:fr)[k]||k;}
 function fmtP(t){return t.replace('{h}',PAYCFG.pay?PAYCFG.pay.hours:24).replace('{p}',QUOTE&&QUOTE.kind==='deposit'?QUOTE.pct:(PAYCFG.pay?PAYCFG.pay.noShowPct:10));}
@@ -442,33 +442,39 @@ async function payInit(){
 async function payQuote(){
   var box=$('payBox');if(!BEAUTY||!PAYCFG.enabled){box.classList.add('hide');QUOTE=null;return;}
   var names=BASKET.map(itemByIdx).filter(Boolean).map(function(x){return x.name;});
-  try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote',blogId:BLOG,items:names,gift:GIFT||undefined,voucher:($('f_voucher')&&$('f_voucher').value.trim())||undefined,lang:LANG})});QUOTE=await r.json();}catch(e){QUOTE=null;}
-  if(!QUOTE||!QUOTE.enabled||(QUOTE.kind==='none'&&!QUOTE.packUse&&!QUOTE.promoCode)||QUOTE.unknown){box.classList.add('hide');QUOTE=null;$('submit').textContent=trS('Confirmer');return;}
+  try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'quote',blogId:BLOG,items:names,email:($('f_email')&&$('f_email').value.trim())||undefined,gift:GIFT||undefined,voucher:($('f_voucher')&&$('f_voucher').value.trim())||undefined,lang:LANG})});QUOTE=await r.json();}catch(e){QUOTE=null;}
+  if(!QUOTE||!QUOTE.enabled||(QUOTE.kind==='none'&&!QUOTE.packUse&&!QUOTE.promoCode&&!QUOTE.memberUse&&!QUOTE.memberOff)||QUOTE.unknown){box.classList.add('hide');QUOTE=null;$('submit').textContent=trS('Confirmer');return;}
   var h='<div class="k">'+payT(QUOTE.kind)+'</div>';
   if(QUOTE.packNo||QUOTE.promoNo){var pm=$('giftMsg');pm.style.color='var(--rouge)';pm.textContent=payT(QUOTE.packNo?'packNo':'promoNo');pm.style.display='block';}
+  if(QUOTE.memberNo==='email'||QUOTE.memberNone){var mm=$('giftMsg');mm.style.color='var(--rouge)';mm.textContent=payT(QUOTE.memberNo==='email'?'memberEmail':'memberNone');mm.style.display='block';}
+  var memL=function(){var x='';if(QUOTE.memberUse)x+='<div>'+payT('memberUse').replace('{k}',QUOTE.memberUse)+' : '+hpEsc((QUOTE.memberItems||[]).join(' + '))+' (−'+chfTxt(QUOTE.memberValue||0)+')</div>';if(QUOTE.memberOff)x+='<div>'+payT('memberOff').replace('{p}',QUOTE.memberPct)+' : −'+chfTxt(QUOTE.memberOff)+(QUOTE.kind==='card'?' '+payT('promoSalon'):'')+'</div>';return x;};
   var promoAmt=function(){return QUOTE.promoPct?QUOTE.promoPct+' %':chfTxt(QUOTE.promoOff||0);};
   if(QUOTE.kind==='voucher'){h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div><div>'+payT('due')+' : <b>'+chfTxt(0)+'</b></div><div class="payNote">'+payT('voucherTxt')+'</div>';}
   else
-  if(QUOTE.kind==='pack'){h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div><div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+'</div><div>'+payT('due')+' : <b>'+chfTxt(0)+'</b></div><div class="payNote">'+payT('packTxt')+'</div>';}
-  else if(QUOTE.kind==='card')h+='<div>'+payT('total')+' : <b>'+chfTxt(QUOTE.total)+'</b></div>'+(QUOTE.packUse?'<div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+' (−'+chfTxt(QUOTE.packValue||0)+')</div>':'')+(QUOTE.promoCode?'<div>'+payT('promoLine').replace('{c}',hpEsc(QUOTE.promoCode)).replace('{a}',promoAmt())+' '+payT('promoSalon')+'</div>':'')+'<div class="payNote">'+fmtP(payT('cardTxt'))+'</div>';
+  if(QUOTE.kind==='member'||(QUOTE.memberNo&&QUOTE.memberNo!=='email'&&QUOTE.kind==='none')){h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div>'+memL()+'<div>'+payT('due')+' : <b>'+chfTxt(0)+'</b></div>'+(QUOTE.kind==='member'?'<div class="payNote">'+payT('memberTxt')+'</div>':'<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-(QUOTE.memberValue||0)-(QUOTE.memberOff||0)))+'</div>');}
+  else if(QUOTE.kind==='pack'){h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div><div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+'</div><div>'+payT('due')+' : <b>'+chfTxt(0)+'</b></div><div class="payNote">'+payT('packTxt')+'</div>';}
+  else if(QUOTE.kind==='card')h+='<div>'+payT('total')+' : <b>'+chfTxt(QUOTE.total)+'</b></div>'+(QUOTE.packUse?'<div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+' (−'+chfTxt(QUOTE.packValue||0)+')</div>':'')+(QUOTE.promoCode?'<div>'+payT('promoLine').replace('{c}',hpEsc(QUOTE.promoCode)).replace('{a}',promoAmt())+' '+payT('promoSalon')+'</div>':'')+memL()+'<div class="payNote">'+fmtP(payT('cardTxt'))+'</div>';
   else{h+='<div>'+payT('total')+' : '+chfTxt(QUOTE.total)+'</div>';
     if(QUOTE.giftUse)h+='<div>'+payT('giftUse')+' '+hpEsc(QUOTE.giftCode)+' : −'+chfTxt(QUOTE.giftUse)+'</div>';
     if(QUOTE.packUse)h+='<div>'+payT('packUse').replace('{n}',hpEsc(QUOTE.packName)).replace('{k}',QUOTE.packUse)+' (−'+chfTxt(QUOTE.packValue||0)+')</div>';
     if(QUOTE.promoCode)h+='<div>'+payT('promoLine').replace('{c}',hpEsc(QUOTE.promoCode)).replace('{a}',chfTxt(QUOTE.promoOff||0))+'</div>';
+    h+=memL();
     h+='<div>'+payT('due')+' : <b>'+chfTxt(QUOTE.due)+'</b></div>';
-    if(QUOTE.kind==='deposit')h+='<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-QUOTE.due-(QUOTE.giftUse||0)-(QUOTE.packValue||0)-(QUOTE.promoOff||0)))+'</div>';
+    if(QUOTE.kind==='deposit')h+='<div>'+payT('rest')+' : '+chfTxt(Math.max(0,QUOTE.total-QUOTE.due-(QUOTE.giftUse||0)-(QUOTE.packValue||0)-(QUOTE.promoOff||0)-(QUOTE.memberValue||0)-(QUOTE.memberOff||0)))+'</div>';
     h+='<div class="payNote">'+fmtP(payT(QUOTE.kind==='deposit'?'depTxt':'fullTxt'))+'</div>';}
   $('paySum').innerHTML=h;$('termsTxt').textContent=fmtP(payT('terms'));if($('f_voucher'))$('f_voucher').placeholder=payT('voucherPh');
   $('submit').textContent=QUOTE.due>0?payT('pay').replace('{a}',chfTxt(QUOTE.due)):(QUOTE.kind==='card'?payT('save'):trS('Confirmer'));
-  if(QUOTE.kind==='pack'||QUOTE.kind==='voucher'||QUOTE.promoOnly)$('submit').textContent=trS('Confirmer');
+  if(QUOTE.kind==='pack'||QUOTE.kind==='voucher'||QUOTE.promoOnly||QUOTE.kind==='member'||(QUOTE.memberNo&&QUOTE.kind==='none'))$('submit').textContent=trS('Confirmer');
   box.classList.remove('hide');
 }
 if($('f_voucher')){$('f_voucher').onchange=function(){payQuote();};}
+if($('f_email')){$('f_email').addEventListener('change',function(){if(GIFT&&/^HC-/i.test(GIFT))payQuote();});}
 $('giftApply').onclick=async function(){
   var code=$('f_gift').value.trim().toUpperCase(),m=$('giftMsg');GIFT='';
   if(!code){m.style.display='none';await payQuote();return;}
   try{var r=await fetch('/api/stripe?action=giftCheck&b='+encodeURIComponent(BLOG)+'&code='+encodeURIComponent(code));var j=await r.json();
     if(j.ok&&j.type==='promo'){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('promoOk').replace('{c}',code).replace('{a}',j.pct?j.pct+' %':chfTxt((j.chf||0)*100));}
+    else if(j.ok&&j.type==='member'){GIFT=code;m.style.color='var(--vert)';var lf=(j.incl||[]).filter(function(i){return i.left>0;}).map(function(i){return i.name+' ×'+i.left;}).join(', ')||'0';m.textContent=payT('memberOk').replace('{c}',j.club).replace('{l}',lf)+(j.pct?' · −'+j.pct+' %':'');}
     else if(j.ok&&j.type==='pack'){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('packOk').replace('{n}',j.name).replace('{l}',j.left);}
     else if(j.ok){GIFT=code;m.style.color='var(--vert)';m.textContent=payT('giftOk').replace('{a}',chfTxt(j.balance));}else{m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
   }catch(e){m.style.color='var(--rouge)';m.textContent=payT('giftNo');}
