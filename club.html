@@ -60,6 +60,7 @@
     <div class="field"><label id="lBuyer">Nom et prénom</label><input id="buyer" autocomplete="name"></div>
     <div class="field"><label id="lEmail">E-mail</label><input id="email" type="email" autocomplete="email"></div>
     <div class="field"><label id="lPhone">Téléphone</label><input id="phone" type="tel" autocomplete="tel"></div>
+    <div class="field"><label id="lBday">Anniversaire (jour/mois, optionnel)</label><input id="bday" placeholder="JJ/MM" inputmode="numeric" maxlength="5"></div>
     <div class="terms" id="terms"></div>
     <label class="ck"><input type="checkbox" id="agree"><span id="lAgree"></span></label>
     <div class="err hide" id="err"></div>
@@ -79,9 +80,9 @@
 (function(){
   var QS=new URLSearchParams(location.search),B=QS.get('b')||'',LANG=(QS.get('lang')||'').toLowerCase()==='en'?'en':'fr';
   var $=function(id){return document.getElementById(id);};
-  var T={fr:{lead:'Un abonnement mensuel : vos soins inclus chaque mois et des avantages exclusifs.',buyer:'Nom et prénom',email:'E-mail',phone:'Téléphone',month:'/ mois',incl:'Inclus chaque mois',pct:'−{p} % sur les soins additionnels',pctP:'−{p} % sur les produits',min:'Engagement {m} mois',join:'Rejoindre · {a} / mois',choose:'Choisissez votre club',agree:"J'accepte les conditions d'adhésion ci-dessus.",secure:'Paiement mensuel sécurisé par Stripe · carte, Apple Pay, Google Pay',
+  var T={fr:{lead:'Un abonnement mensuel : vos soins inclus chaque mois et des avantages exclusifs.',buyer:'Nom et prénom',email:'E-mail',phone:'Téléphone',bday:'Anniversaire (jour/mois, optionnel)',bdayPh:'JJ/MM',month:'/ mois',incl:'Inclus chaque mois',pct:'−{p} % sur les soins additionnels',pctP:'−{p} % sur les produits',min:'Engagement {m} mois',join:'Rejoindre · {a} / mois',choose:'Choisissez votre club',agree:"J'accepte les conditions d'adhésion ci-dessus.",secure:'Paiement mensuel sécurisé par Stripe · carte, Apple Pay, Google Pay',
     errEmail:'Indiquez un e-mail valide.',errClub:'Choisissez un club.',errAgree:"Merci d'accepter les conditions d'adhésion.",thanks:'Bienvenue !',num:'Votre numéro de membre',yours:'Votre adhésion est active. Un e-mail de bienvenue avec votre carte de membre a été envoyé à {e}. Le salon vous contactera pour planifier vos soins du mois.',wait:'Activation de votre adhésion…',canc:'Paiement annulé. Vous pouvez réessayer.',off:"Les adhésions en ligne ne sont pas encore disponibles. Contactez-nous directement.",none:'Aucun club disponible pour le moment.'},
-  en:{lead:'A monthly membership: your treatments included every month, plus exclusive privileges.',buyer:'Full name',email:'Email',phone:'Phone',month:'/ month',incl:'Included every month',pct:'−{p}% on additional treatments',pctP:'−{p}% on products',min:'{m}-month commitment',join:'Join · {a} / month',choose:'Choose your club',agree:'I accept the membership conditions above.',secure:'Secure monthly payment by Stripe · card, Apple Pay, Google Pay',
+  en:{lead:'A monthly membership: your treatments included every month, plus exclusive privileges.',buyer:'Full name',email:'Email',phone:'Phone',bday:'Birthday (day/month, optional)',bdayPh:'DD/MM',month:'/ month',incl:'Included every month',pct:'−{p}% on additional treatments',pctP:'−{p}% on products',min:'{m}-month commitment',join:'Join · {a} / month',choose:'Choose your club',agree:'I accept the membership conditions above.',secure:'Secure monthly payment by Stripe · card, Apple Pay, Google Pay',
     errEmail:'Please enter a valid email.',errClub:'Please choose a club.',errAgree:'Please accept the membership conditions.',thanks:'Welcome!',num:'Your membership number',yours:'Your membership is active. A welcome email with your membership card was sent to {e}. The salon will contact you to plan this month\'s treatments.',wait:'Activating your membership…',canc:'Payment cancelled. You can try again.',off:'Online memberships are not available yet. Please contact us directly.',none:'No club available at the moment.'}};
   var L=T[LANG],CFG=null,CL=null,BRAND='';
   function chf(n){return n.toLocaleString(LANG==='en'?'en-GB':'fr-CH')+' CHF';}
@@ -96,7 +97,7 @@
   }
   function paint(){
     document.documentElement.lang=LANG;document.title='Privilege Club'+(BRAND?' · '+BRAND:'');
-    $('lead').textContent=L.lead;$('lBuyer').textContent=L.buyer;$('lEmail').textContent=L.email;$('lPhone').textContent=L.phone;$('lAgree').textContent=L.agree;$('secure').textContent=L.secure;
+    $('lead').textContent=L.lead;$('lBuyer').textContent=L.buyer;$('lEmail').textContent=L.email;$('lPhone').textContent=L.phone;$('lBday').textContent=L.bday;$('bday').placeholder=L.bdayPh;$('lAgree').textContent=L.agree;$('secure').textContent=L.secure;
     $('terms').textContent=(CFG&&CFG.clubTerms)||'';$('terms').style.display=(CFG&&CFG.clubTerms)?'':'none';
     $('buy').textContent=CL?L.join.replace('{a}',chf(CL.price)):L.choose;
     document.querySelectorAll('#lsw button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-l')===LANG);});
@@ -111,7 +112,7 @@
     if(!$('agree').checked){err.textContent=L.errAgree;err.classList.remove('hide');return;}
     var btn=$('buy');btn.disabled=true;
     try{
-      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'club',blogId:B,clubId:CL.id,name:$('buyer').value.trim(),email:email,phone:$('phone').value.trim(),terms:true,lang:LANG})});
+      var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'club',blogId:B,clubId:CL.id,name:$('buyer').value.trim(),email:email,phone:$('phone').value.trim(),birthday:$('bday').value.trim(),terms:true,lang:LANG})});
       var j=await r.json();
       if(!r.ok||!j.url){err.textContent=j.error||'Erreur';err.classList.remove('hide');btn.disabled=false;return;}
       var top=false;try{top=window.parent!==window;}catch(e){top=true;}
