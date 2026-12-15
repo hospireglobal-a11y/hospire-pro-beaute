@@ -35,9 +35,16 @@
   .code{font-family:ui-monospace,Menlo,monospace;font-size:clamp(13px,2.2vw,20px);letter-spacing:.16em;border:1px dashed var(--accent);padding:6px 12px;border-radius:4px;white-space:nowrap}
   .small{font-size:clamp(8px,1.1vw,10.5px);color:var(--muted);line-height:1.6;text-align:right}
   .used{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);font-size:clamp(22px,5vw,46px);font-weight:700;color:#C9564F;border:4px solid #C9564F;padding:6px 18px;border-radius:8px;opacity:.75;letter-spacing:.1em;text-transform:uppercase;z-index:3}
+  .v.tier{grid-template-columns:1fr;grid-template-rows:auto 1fr;background:#14110d}
+  .v.tier .side{display:none}
+  .v.tier .main{background:var(--paper)}
+  .v.tier .what,.v.tier .val{display:none}
+  .v.tier .to{margin-top:2%}
+  .banner{display:none;width:100%;height:auto;border-bottom:1px solid #000}
+  .v.tier .banner{display:block}
   .msgbox{max-width:520px;margin:60px auto;text-align:center;color:var(--muted)}
   .hide{display:none}
-  @media (max-width:560px){.v{grid-template-columns:1fr;aspect-ratio:auto}.side{padding:26px 28px}.main{padding:26px 28px 24px;min-height:340px}}
+  @media (max-width:560px){.v{grid-template-columns:1fr;aspect-ratio:auto}.v.tier .main{min-height:300px}.side{padding:26px 28px}.main{padding:26px 28px 24px;min-height:340px}}
   @page{size:A5 landscape;margin:0}
   @media print{body{background:#fff;padding:0}.bar{display:none}.v{max-width:none;width:210mm;height:148mm;aspect-ratio:auto;box-shadow:none;border-radius:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.side{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
@@ -45,6 +52,7 @@
 <body>
 <div class="bar" id="bar"><a id="bBook" target="_blank" rel="noopener">Réserver</a><button class="pr" id="bPrint">Imprimer / PDF</button></div>
 <div class="v hide" id="v">
+  <img class="banner" id="banner" alt="">
   <div class="side">
     <div><div class="kicker" id="kick">Bon cadeau</div><div class="orn"></div><div class="brand" id="brand"></div></div>
     <div class="kicker" id="sideFoot" style="letter-spacing:.18em;line-height:1.7;text-transform:none;opacity:.75"></div>
@@ -88,6 +96,7 @@
     if(j.status==='used'||j.status==='void'||expired){var u=document.createElement('div');u.className='used';u.textContent=expired&&j.status==='active'?L.exp:L.used;$('v').appendChild(u);}
     $('bBook').textContent=L.book;$('bBook').href=j.book+(LANG==='en'?'&lang=en':'');if(j.status!=='active'||expired)$('bBook').classList.add('hide');
     $('bPrint').textContent=L.print;$('bPrint').onclick=function(){window.print();};
+    if(j.tier&&j.tier.img){var bn=$('banner');bn.alt=j.tier.name+' gift voucher';bn.onerror=function(){$('v').classList.remove('tier');};bn.src=j.tier.img;$('v').classList.add('tier');$('title').textContent=j.tier.name+' · '+L.kick+' · '+chf(j.amount);}
     $('v').classList.remove('hide');
   }
   init();
