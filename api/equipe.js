@@ -42,6 +42,7 @@ function shortName(n) {
 function payState(x) {
   const ps = String(x.payment_status || x.pay_status || "").toLowerCase();
   if (ps === "pack") return "pack";
+  if (ps === "member") return "member";
   if (ps === "voucher") return "voucher";
   if (ps === "deposit" || ps === "acompte" || x.deposit_paid_at) return "deposit";
   if (ps === "card" || ps === "guarantee") return "card";
