@@ -145,6 +145,7 @@
     else{
       if(x.status==='pending')tags.push('<span class="tag warn">'+L.pending+'</span>');
       if(x.pendingStaff)tags.push('<span class="tag warn">👩 '+L.unassigned+'</span>');
+      if(x.prio)tags.push('<span class="tag ok">⭐ Priority</span>');
       tags.push(x.pay==='paid'?'<span class="tag ok">✓ '+L.paid+'</span>':x.pay==='deposit'?'<span class="tag ok">'+L.deposit+'</span>':x.pay==='voucher'?'<span class="tag ok">'+L.voucher+(x.voucher?' '+esc(x.voucher):'')+'</span>':x.pay==='pack'?'<span class="tag ok">'+L.pack+'</span>':x.pay==='member'?'<span class="tag ok">Privilege Club</span>':x.pay==='card'?'<span class="tag">'+L.card+'</span>':'<span class="tag warn">'+L.onsite+'</span>');
       if(x.promo)tags.push('<span class="tag">'+L.promo+' '+esc(x.promo)+'</span>');
       if(x.first)tags.push('<span class="tag new">'+L.first+'</span>');
