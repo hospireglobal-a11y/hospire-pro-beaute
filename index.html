@@ -3443,8 +3443,10 @@ window.openResaReal=function(id){
     else if(x.pay_status==='paid')pl='✓ <b>Payé en ligne</b> '+_c(x.pay_amount)+(x.gift_amount?' (dont carte cadeau '+_c(x.gift_amount)+')':'');
     else if(x.pay_status==='deposit')pl='✓ <b>Acompte payé</b> '+_c((x.pay_amount||0)+(x.gift_amount||0))+' · solde à encaisser au salon';
     else if(x.pay_status==='pack')pl='✓ <b>Pack de séances</b> '+_esc(x.pack_code||'')+(x.pack_uses?' · '+x.pack_uses+' séance(s) décomptée(s)':'');
+    else if(x.pay_status==='member')pl='✓ <b>Privilege Club</b> '+_esc(x.member_no||'')+((x.member_incl&&x.member_incl.length)?' · '+x.member_incl.length+' soin(s) inclus décompté(s)':'')+(x.member_off?' · remise −'+_c(x.member_off):'')+' · solde éventuel au salon';
     else if(x.pay_status==='voucher')pl='✓ <b>Bon partenaire</b> '+_esc(x.voucher||'')+' · à contrôler au salon, rien à encaisser';
     else if(x.pay_status==='card')pl='<b>Carte en garantie</b> (no-show : '+((window.__resaCfg&&window.__resaCfg.pay&&window.__resaCfg.pay.noShowPct)||10)+' % du prix)';
+    if(x.member_no&&x.pay_status!=='member')pl+=(pl?'<br>':'')+'👑 Privilege Club <b>'+_esc(x.member_no)+'</b>'+((x.member_incl&&x.member_incl.length)?' · '+x.member_incl.length+' soin(s) inclus':'')+(x.member_off?' · remise −'+_c(x.member_off):'');
     if(x.promo_code)pl+=(pl?'<br>':'')+'🏷 Code promo <b>'+_esc(x.promo_code)+'</b> : −'+_c(x.promo_amount)+(x.pay_status==='card'?' à appliquer au salon':'');
     if(x.noshow_at)pl+='<br>🚫 No-show facturé : '+_c(x.noshow_amount);
     if(x.refunded_at)pl+='<br>↩ Remboursé : '+_c(x.refund_amount);
