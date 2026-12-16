@@ -84,7 +84,7 @@
     document.title=L.kick+' · '+j.brand;
     $('kick').textContent=L.kick;$('brand').textContent=j.brand;$('title').textContent=L.title;
     $('what').textContent=j.service||chf(j.amount);
-    $('val').textContent=j.service?L.val.replace('{a}',chf(j.amount)):'';
+    $('val').textContent='';
     var to=[];if(j.to_name)to.push(L.for+' <b>'+esc(j.to_name)+'</b>');if(j.buyer_name)to.push(L.from+' <b>'+esc(j.buyer_name)+'</b>');$('to').innerHTML=to.join('<br>');
     $('msg').textContent=j.message?'« '+j.message+' »':'';
     $('code').textContent=j.code;
