@@ -157,7 +157,7 @@ module.exports = async function handler(req, res) {
   // ===== Règles avancées (optionnelles, par prestation) : salles, praticiennes autorisées, 2 praticiennes, sans praticienne =====
   // Sans champ room/nstaff/noStaff/staff dans la carte → NO_RULES → comportement strictement identique à avant.
   const ROOMS = Array.isArray(cfg.rooms) ? cfg.rooms.filter(function (r) { return r && r.id; }) : [];
-  const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false, ownerStaff: false };
+  const NO_RULES = { active: false, staff: null, room: null, seats: 1, nstaff: 1, noStaff: false, ownerStaff: false, lead: 0 };
   let _carte = null, _theme = {};
   async function carteData() {
     if (_carte) return _carte;
@@ -171,15 +171,17 @@ module.exports = async function handler(req, res) {
   async function rulesFor(serviceStr) {
     if (!beauty || !serviceStr) return NO_RULES;
     const carte = await carteData();
-    if (!carte.some(function (d) { return d && (d.room || parseInt(d.nstaff, 10) > 1 || d.noStaff || d.ownerStaff || (Array.isArray(d.staff) && d.staff.length)); })) return NO_RULES;
+    if (!carte.some(function (d) { return d && (d.room || parseInt(d.nstaff, 10) > 1 || d.noStaff || d.ownerStaff || parseFloat(d.lead) > 0 || (Array.isArray(d.staff) && d.staff.length)); })) return NO_RULES;
     const items = String(serviceStr).split(" + ").map(function (n) { const k = nkey(n); return carte.filter(function (d) { return d && nkey(d.name) === k; })[0]; }).filter(Boolean);
     if (!items.length) return NO_RULES;
     // ownerStaff : la responsable attribue la praticienne depuis l'app ; la cliente ne choisit pas (RDV marqué staff_pending).
-    const out = { active: true, staff: null, room: null, seats: 1, nstaff: 1, noStaff: items.every(function (d) { return !!d.noStaff; }), ownerStaff: items.some(function (d) { return !!d.ownerStaff; }) };
+    const out = { active: true, staff: null, room: null, seats: 1, nstaff: 1, noStaff: items.every(function (d) { return !!d.noStaff; }), ownerStaff: items.some(function (d) { return !!d.ownerStaff; }), lead: 0 };
     items.forEach(function (d) {
       if (Array.isArray(d.staff) && d.staff.length) { const ids = d.staff.map(String); out.staff = out.staff ? out.staff.filter(function (x) { return ids.indexOf(x) >= 0; }) : ids; }
       if (d.room && ROOMS.some(function (r) { return r.id === d.room; })) { out.room = d.room; out.seats = Math.max(out.seats, parseInt(d.seats, 10) || 1); }
       if (parseInt(d.nstaff, 10) > 1) out.nstaff = 2;
+      // Délai minimum de réservation (heures) : ex. offres avec traiteur / partenaires
+      const ld = parseFloat(d.lead) || 0; if (ld > out.lead) out.lead = ld;
     });
     return out;
   }
@@ -226,7 +228,7 @@ module.exports = async function handler(req, res) {
       if (a == null || z == null) return;
       for (let t = a; t + dur <= z; t += step) { // le RDV doit finir avant la fermeture
         const sUtc = zonedToUtc(date, hm(t), tz).getTime();
-        if (sUtc < now + 60 * 60 * 1000) continue;
+        if (sUtc < now + Math.max(1, rules.lead || 0) * 60 * 60 * 1000) continue;
         const eUtc = sUtc + dur * 60000;
         if (!rules.active) { if (!freeStaff(cands, existing, sUtc, eUtc)) continue; }
         else {
