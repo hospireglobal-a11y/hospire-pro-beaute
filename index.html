@@ -3477,6 +3477,7 @@ window.openResaReal=function(id){
     if(x.member_prio)pl+=(pl?'<br>':'')+'⭐ <b>Prioritaire</b> (Royal)';
     if(x.member_no&&x.pay_status!=='member')pl+=(pl?'<br>':'')+'👑 Privilege Club <b>'+_esc(x.member_no)+'</b>'+((x.member_incl&&x.member_incl.length)?' · '+x.member_incl.length+' soin(s) inclus':'')+(x.member_off?' · remise −'+_c(x.member_off):'');
     if(x.promo_code)pl+=(pl?'<br>':'')+'🏷 Code promo <b>'+_esc(x.promo_code)+'</b> : −'+_c(x.promo_amount)+(x.pay_status==='card'?' à appliquer au salon':'');
+    if(x.bespoke&&x.bespoke.total)pl+=(pl?'<br>':'')+'✨ Sur mesure : payé '+_c(x.pay_amount||0)+' / '+_c(x.bespoke.total);
     if(x.noshow_at)pl+='<br>🚫 No-show facturé : '+_c(x.noshow_amount);
     if(x.refunded_at)pl+='<br>↩ Remboursé : '+_c(x.refund_amount);
     if(pl)h+='<br>💳 '+pl;}
@@ -3492,6 +3493,7 @@ window.openResaReal=function(id){
   if(x.status==='confirmed'||late)acts.push('<button class="btn ghost sm" style="color:#8C857A" onclick="resaNoShow()">🚫 No-show</button>');
   if(beauty&&x.staff_pending&&x.status!=='cancelled')acts.unshift('<button class="btn gold sm" style="flex:1;min-width:140px" onclick="resaEdit()">👩 Attribuer la praticienne</button>');
   if(x.status!=='cancelled')acts.push('<button class="btn ghost sm" style="border-color:var(--gold,#C4A265);color:#7a5f22" onclick="resaEdit()">✏️ Modifier</button>');
+  if(beauty&&x.status!=='cancelled'){var _ci=((window.__site&&__site.carte)||[]).filter(function(d){return d&&d.bespoke&&String(x.service||'').indexOf(d.name)===0;})[0];acts.push('<button class="btn '+((_ci||x.bespoke)?'gold':'ghost')+' sm" onclick="bespokeOpen()">✨ Sur mesure</button>');}
   if(beauty&&(x.stripe_pi||x.noshow_pi)&&!x.refunded_at)acts.push('<button class="btn ghost sm" onclick="resaRefund()">↩ Rembourser</button>');
   acts.push('<button class="btn ghost sm" onclick="contactResa()">📞 Contacter</button>');
   acts.push('<button class="btn ghost sm" onclick="resaRefuse()">Refuser / Annuler</button>');
@@ -3499,6 +3501,52 @@ window.openResaReal=function(id){
   document.getElementById('rm_actions').innerHTML=acts.join('');
   document.getElementById('resaModal').style.display='flex';
 };
+/* ---------- Dossier sur mesure (Royal Getaway, Bespoke, célébrations…) : itinéraire, liens de paiement, confirmation ---------- */
+window.bespokeOpen=async function(){
+  var x=(__resaCache||[]).filter(function(r){return r.id===__resaId;})[0];if(!x)return;
+  var m=document.getElementById('bespokeModal');
+  if(!m){m=document.createElement('div');m.id='bespokeModal';m.style.cssText='position:fixed;inset:0;background:rgba(20,18,16,.45);z-index:10050;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px';document.body.appendChild(m);}
+  var j=await _stripeApi({action:'bespokeGet',id:x.id});var bk=(j&&j.bespoke)||{};
+  var carte=(window.__site&&__site.carte)||[];var ci=carte.filter(function(d){return d&&String(x.service||'').indexOf(d.name)===0;})[0]||{};
+  var total=bk.total?bk.total/100:(parseFloat(String(ci.price||'').replace(/[^0-9.,]/g,'').replace(',','.'))||'');
+  var it=bk.itin||{},ck=bk.check||{};var v=function(s){return _esc(s||'');};
+  var inp=function(id,lab,val,ph){return '<div class="field" style="margin:0 0 10px"><label>'+lab+'</label><input id="'+id+'" value="'+v(val)+'" placeholder="'+v(ph||'')+'"></div>';};
+  var ta=function(id,lab,val,ph){return '<div class="field" style="margin:0 0 10px"><label>'+lab+'</label><textarea id="'+id+'" rows="3" placeholder="'+v(ph||'')+'" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit">'+v(val)+'</textarea></div>';};
+  var cb=function(id,lab,on){return '<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:4px 12px 4px 0"><input type="checkbox" id="'+id+'" style="width:auto;margin:0"'+(on?' checked':'')+'> '+lab+'</label>';};
+  var chf=function(c){return ((c||0)/100).toLocaleString('fr-CH',{maximumFractionDigits:2})+' CHF';};
+  var reqs=bk.requests||[];var paid=reqs.reduce(function(a,z){return a+(z.status==='paid'?(z.paid||z.amount||0):0);},0);
+  var rq=reqs.map(function(z){return '<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:13px"><span>'+_esc(z.label||'')+' · <b>'+chf(z.amount)+'</b></span><span>'+(z.status==='paid'?'<span style="color:var(--vert)">✓ payé</span>':z.status==='void'?'<span style="color:var(--muted)">annulé</span>':'<a href="#" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+_esc(z.url)+'\');this.textContent=\'✓ copié\';return false">Copier le lien</a> · <a href="#" onclick="bespokeVoid(\''+_esc(z.id)+'\');return false" style="color:var(--rouge)">annuler</a>')+'</span></div>';}).join('');
+  m.innerHTML='<div class="m" style="background:var(--card,#fff);border-radius:18px;max-width:620px;width:100%;padding:22px 22px 18px;position:relative">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div class="disp" style="font-size:22px;font-weight:600">✨ Dossier sur mesure</div><span onclick="document.getElementById(\'bespokeModal\').style.display=\'none\'" style="cursor:pointer;font-size:22px">×</span></div>'+
+    '<div style="font-size:13px;color:var(--muted);margin-bottom:14px">'+_esc(x.name||'')+' · '+_esc(x.service||'')+' · '+new Date(x.date_time).toLocaleString('fr-CH',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+(x.email?'':' · <b style="color:var(--rouge)">pas d\'e-mail</b>')+'</div>'+
+    '<div style="display:flex;gap:10px"><div style="flex:2">'+inp('bk_title','Nom de l\'expérience',bk.title||String(x.service||'').split(' + ')[0],'Royal Getaway')+'</div><div style="flex:1">'+inp('bk_total','Prix total CHF',total,'1490')+'</div><div style="width:90px"><div class="field" style="margin:0 0 10px"><label>Langue</label><select id="bk_lang"><option value="en">EN</option><option value="fr">FR</option></select></div></div></div>'+
+    '<div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:6px 0 8px">Programme (envoyé à la cliente)</div>'+
+    inp('bk_hotel','Hôtel',it.hotel,'Nom de l\'hôtel, adresse')+inp('bk_checkin','Arrivée à l\'hôtel',it.checkin,'Mardi 22 décembre, dès 15h')+inp('bk_limo','Limousine',it.limo,'Prise en charge 17h à l\'hôtel → HIDEOUT → dîner 20h → hôtel')+inp('bk_dinner','Dîner',it.dinner,'Restaurant, heure')+ta('bk_extra','Message personnalisé',it.extra,'Champagne à l\'arrivée, décoration romantique…')+ta('bk_terms','Conditions (bas de l\'e-mail)',bk.terms,'Acompte de 30 % non remboursable. Annulation gratuite jusqu\'à 7 jours avant…')+
+    '<div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:6px 0 6px">Ma checklist (interne)</div><div style="display:flex;flex-wrap:wrap">'+cb('bk_ck_hotel','Hôtel réservé',ck.hotel)+cb('bk_ck_limo','Limousine réservée',ck.limo)+cb('bk_ck_dinner','Restaurant réservé',ck.dinner)+cb('bk_ck_extra','Champagne / déco prêts',ck.extra)+'</div>'+
+    ta('bk_internal','Notes internes (jamais envoyées)',bk.internal,'Contacts partenaires, prix d\'achat…')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px"><button class="btn gold sm" onclick="bespokeSave()">Enregistrer</button><button class="btn ghost sm" onclick="bespokeSend()">✉️ Envoyer la confirmation</button></div>'+
+    '<div style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 6px">Paiements · payé '+chf(paid)+(bk.total?' / '+chf(bk.total):'')+'</div>'+(rq||'<div style="font-size:12.5px;color:var(--muted)">Aucune demande de paiement.</div>')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost sm" onclick="bespokeReq(30)">💳 Acompte 30 %</button><button class="btn ghost sm" onclick="bespokeReq(\'rest\')">💳 Solde</button><button class="btn ghost sm" onclick="bespokeReq(0)">💳 Autre montant</button></div>'+
+    '<div style="font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5">Le lien de paiement est inclus dans l\'e-mail de confirmation (ou copie-le pour WhatsApp). Dès que la cliente paie, la réservation passe en « Acompte payé » / « Payé » et tu reçois un e-mail.</div>'+
+    '<div id="bk_res" style="font-size:13px;margin-top:10px"></div></div>';
+  document.getElementById('bk_lang').value=bk.lang||((window.__resaCfg&&window.__resaCfg.lang==='en')?'en':'fr');
+  window.__bespoke=bk;m.style.display='flex';
+};
+function _bkData(){var g=function(id){var e=document.getElementById(id);return e?(e.value||'').trim():'';};var c=function(id){var e=document.getElementById(id);return !!(e&&e.checked);};
+  return {title:g('bk_title'),total:g('bk_total').replace(',','.'),lang:g('bk_lang'),hotel:g('bk_hotel'),checkin:g('bk_checkin'),limo:g('bk_limo'),dinner:g('bk_dinner'),extra:g('bk_extra'),terms:g('bk_terms'),internal:g('bk_internal'),check:{hotel:c('bk_ck_hotel'),limo:c('bk_ck_limo'),dinner:c('bk_ck_dinner'),extra:c('bk_ck_extra')}};}
+function _bkMsg(t,ok){var r=document.getElementById('bk_res');if(r){r.style.color=ok?'var(--vert)':'var(--rouge)';r.textContent=t;}}
+window.bespokeSave=async function(silent){var j=await _stripeApi({action:'bespokeSave',id:__resaId,data:_bkData()});if(j.error){_bkMsg(j.error);return false;}window.__bespoke=j.bespoke;if(!silent)_bkMsg('✓ Enregistré',true);try{loadResa();}catch(e){}return true;};
+window.bespokeReq=async function(kind){if(!(await bespokeSave(true)))return;var bk=window.__bespoke||{};var tot=(bk.total||0)/100;var paid=(bk.requests||[]).reduce(function(a,z){return a+(z.status==='paid'?(z.paid||z.amount||0):0);},0)/100;
+  var amt,label;if(kind===30){if(!tot){_bkMsg('Indique d\'abord le prix total.');return;}amt=Math.round(tot*0.3*100)/100;label=(bk.lang==='en'?'Deposit 30 %':'Acompte 30 %');}
+  else if(kind==='rest'){if(!tot){_bkMsg('Indique d\'abord le prix total.');return;}amt=Math.round((tot-paid)*100)/100;label=(bk.lang==='en'?'Balance':'Solde');if(!(amt>0)){_bkMsg('Rien à payer : tout est réglé.',true);return;}}
+  else{var s=prompt('Montant à demander en CHF :','');if(s===null)return;amt=parseFloat(String(s).replace(',','.'));label=prompt('Libellé (vu par la cliente) :',bk.lang==='en'?'Payment':'Paiement')||'Paiement';}
+  if(!confirm('Créer une demande de paiement de '+amt+' CHF ('+label+') ?'))return;
+  var j=await _stripeApi({action:'bespokeRequest',id:__resaId,amount:amt,label:label});if(j.error){_bkMsg(j.error);return;}
+  try{await navigator.clipboard.writeText(j.request.url);}catch(e){}
+  await bespokeOpen();_bkMsg('✓ Lien créé et copié. Il sera aussi dans l\'e-mail de confirmation.',true);};
+window.bespokeVoid=async function(id){if(!confirm('Annuler cette demande de paiement ?'))return;var j=await _stripeApi({action:'bespokeCancelRequest',id:__resaId,req:id});if(j.error){_bkMsg(j.error);return;}await bespokeOpen();};
+window.bespokeSend=async function(){if(!(await bespokeSave(true)))return;var x=(__resaCache||[]).filter(function(r){return r.id===__resaId;})[0]||{};if(!x.email){_bkMsg('Ajoute d\'abord l\'e-mail de la cliente (✏️ Modifier).');return;}
+  if(!confirm('Envoyer la confirmation à '+x.email+' (copie pour toi) ?'))return;var j=await _stripeApi({action:'bespokeEmail',id:__resaId});if(j.error){_bkMsg(j.error);return;}_bkMsg('✓ Confirmation envoyée à '+x.email,true);};
 window.resaNoShow=async function(){
   if(!__resaId||!sb)return;
   var x=(__resaCache||[]).filter(function(r){return r.id===__resaId;})[0];
