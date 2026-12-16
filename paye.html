@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Paiement</title>
+<link rel="icon" href="/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F7F2EA;--ink:#1E1A16;--muted:#8C8273;--line:#EAE1D3;--accent:#B8924F;--dark:#2E4636;--rouge:#C9564F;--vert:#2E9E6B}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;padding:32px 16px 48px;line-height:1.55}
+  .wrap{max-width:460px;margin:0 auto;text-align:center}
+  .brand{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:600}
+  .card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:30px 24px;margin-top:16px;box-shadow:0 14px 40px rgba(30,26,22,.07)}
+  h1{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600;font-size:30px;line-height:1.15;margin:4px 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 18px}
+  .amt{font-family:'Cormorant Garamond',Georgia,serif;font-size:46px;font-weight:600;color:var(--dark);margin:6px 0 2px}
+  .lbl{font-size:13px;color:var(--muted);margin-bottom:22px}
+  .btn{display:inline-block;width:100%;border:0;border-radius:100px;padding:15px 20px;font:inherit;font-weight:600;font-size:15px;background:var(--dark);color:#fff;cursor:pointer}
+  .btn:disabled{opacity:.5}
+  .msg{font-size:14px;margin-top:14px}
+  .foot{font-size:12px;color:var(--muted);margin-top:18px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand" id="brand"></div>
+  <div class="card">
+    <h1 id="title">…</h1>
+    <p class="sub" id="sub"></p>
+    <div id="payBox" class="hide">
+      <div class="amt" id="amt"></div>
+      <div class="lbl" id="lbl"></div>
+      <button class="btn" id="pay"></button>
+      <div class="foot" id="secure"></div>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+</div>
+<script>
+(function(){
+  var QS=new URLSearchParams(location.search),B=QS.get('b')||'',P={r:QS.get('r')||'',q:QS.get('q')||'',t:QS.get('t')||''};
+  var $=function(id){return document.getElementById(id);};
+  var T={fr:{pay:'Payer {a}',secure:'Paiement sécurisé par Stripe · carte, Apple Pay, Google Pay',bad:'Ce lien n’est pas valide.',paid:'Paiement reçu, merci !',paidTxt:'Un reçu vous a été envoyé par e-mail. À très bientôt.',already:'Ce paiement a déjà été effectué. Merci !',canc:'Paiement annulé. Vous pouvez réessayer.',cancelled:'Cette réservation a été annulée.',wait:'Vérification du paiement…',hi:'Bonjour {n}',when:'Votre rendez-vous : {d}',err:'Erreur, réessayez.'},
+         en:{pay:'Pay {a}',secure:'Secure payment by Stripe · card, Apple Pay, Google Pay',bad:'This link is not valid.',paid:'Payment received, thank you!',paidTxt:'A receipt has been sent to you by email. See you soon.',already:'This payment has already been made. Thank you!',canc:'Payment cancelled. You can try again.',cancelled:'This booking has been cancelled.',wait:'Checking your payment…',hi:'Dear {n}',when:'Your appointment: {d}',err:'Error, please try again.'}};
+  var L=T.fr,J=null;
+  function chf(c){return (c/100).toLocaleString(L===T.en?'en-GB':'fr-CH',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+' CHF';}
+  function applyTheme(t){try{if(!t)return;var st=document.documentElement.style;['bg','ink','muted','line','accent','dark'].forEach(function(k){if(t[k])st.setProperty('--'+k,t[k]);});}catch(e){}}
+  function msg(t,c){var m=$('msg');m.textContent=t;m.style.color=c||'var(--muted)';}
+  async function init(){
+    try{var s=await (await fetch('/api/site?b='+encodeURIComponent(B))).json();applyTheme(s.theme);}catch(e){}
+    try{J=await (await fetch('/api/stripe?action=bespokeView&b='+encodeURIComponent(B)+'&r='+encodeURIComponent(P.r)+'&q='+encodeURIComponent(P.q)+'&t='+encodeURIComponent(P.t))).json();}catch(e){J={};}
+    L=(J&&J.lang==='en')?T.en:T.fr;document.documentElement.lang=J&&J.lang==='en'?'en':'fr';
+    if(!J||!J.ok){$('title').textContent=L.bad;return;}
+    document.title=(J.title||'')+' · '+J.brand;$('brand').textContent=J.brand;$('title').textContent=J.title||J.brand;
+    var d=J.date?new Date(J.date).toLocaleString(J.lang==='en'?'en-GB':'fr-CH',{timeZone:'Europe/Zurich',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}):'';
+    $('sub').innerHTML=(J.name?L.hi.replace('{n}',J.name.replace(/</g,''))+'<br>':'')+(d?L.when.replace('{d}',d):'');
+    if(QS.get('paid')&&QS.get('s')){msg(L.wait);
+      for(var i=0;i<8;i++){var k={};try{k=await (await fetch('/api/stripe?action=session&b='+encodeURIComponent(B)+'&s='+encodeURIComponent(QS.get('s')))).json();}catch(e){}
+        if(k.state==='paid'){$('title').textContent=L.paid;msg(L.paidTxt,'var(--vert)');return;}
+        await new Promise(function(r){setTimeout(r,2500);});}
+      return;}
+    if(J.status==='cancelled'){msg(L.cancelled,'var(--rouge)');return;}
+    if(J.status!=='open'){msg(L.already,'var(--vert)');return;}
+    $('amt').textContent=chf(J.amount);$('lbl').textContent=J.label||'';$('pay').textContent=L.pay.replace('{a}',chf(J.amount));$('secure').textContent=L.secure;$('payBox').classList.remove('hide');
+    if(QS.get('cancelled'))msg(L.canc,'var(--rouge)');
+    $('pay').onclick=async function(){var b=$('pay');b.disabled=true;
+      try{var r=await fetch('/api/stripe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'bespokeCheckout',blogId:B,r:P.r,q:P.q,t:P.t})});var j=await r.json();
+        if(j.url){location.href=j.url;return;}msg(j.error||L.err,'var(--rouge)');}catch(e){msg(L.err,'var(--rouge)');}
+      b.disabled=false;};
+  }
+  init();
+})();
+</script>
+</body>
+</html>
