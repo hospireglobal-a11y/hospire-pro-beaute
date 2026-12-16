@@ -700,7 +700,10 @@ module.exports = async function handler(req, res) {
     if (!cl) return json(res, 400, { error: "Club introuvable" });
     const email = String(b.email || "").trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "E-mail valide requis" });
     const start = /^\d{4}-\d{2}-\d{2}$/.test(String(b.start || "")) ? new Date(b.start + "T12:00:00Z") : new Date();
-    const mb = await createMember(URL_, KEY, blogId, { club: cl, name: String(b.name || "").slice(0, 80), email: email, phone: String(b.phone || "").slice(0, 40), birthday: bdayNorm(b.birthday), lang: (b.memberLang === "en" ? "en" : (cfg.lang === "en" ? "en" : "fr")), pay_mode: "manual", start: start, via: String(b.via || "manuel"), paid: b.paid !== false });
+    // Transfert (ex. Salonkee) : date d'adhésion d'origine → ancienneté et engagement minimum conservés
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(String(b.since || "")) ? new Date(b.since + "T12:00:00Z") : null;
+    if (since && since > start) return json(res, 400, { error: "« Membre depuis » doit être avant le début du mois en cours" });
+    const mb = await createMember(URL_, KEY, blogId, { since: since, club: cl, name: String(b.name || "").slice(0, 80), email: email, phone: String(b.phone || "").slice(0, 40), birthday: bdayNorm(b.birthday), lang: (b.memberLang === "en" || b.memberLang === "fr" ? b.memberLang : (cfg.lang === "en" ? "en" : "fr")), pay_mode: "manual", start: start, via: String(b.via || "manuel"), paid: b.paid !== false });
     if (!mb) return json(res, 500, { error: "Membre non créé" });
     await sendClubEmails(Object.assign({}, mb, ownerCtx), "welcome");
     return json(res, 200, { ok: true, member: mb });
@@ -925,7 +928,7 @@ async function sendGiftEmails(g) {
       '<div style="background:' + cBg + ';border:1px solid ' + cLine + ';border-radius:16px;padding:26px 28px;text-align:center">' +
       '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:' + cMuted + '">' + esc(g.brand) + '</div>' +
       '<div style="font-family:Georgia,serif;font-size:26px;margin:10px 0 4px">' + title + '</div>' +
-      (g.service ? '<div style="font-family:Georgia,serif;font-size:24px;font-weight:700;color:' + cAcc + ';margin:12px 0 2px">' + esc(g.service) + '</div><div style="font-size:13px;color:' + cMuted + ';margin-bottom:8px">' + (en ? "Value " : "Valeur ") + amount + '</div>' : '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:' + cAcc + ';margin:10px 0">' + amount + '</div>') +
+      (g.service ? '<div style="font-family:Georgia,serif;font-size:24px;font-weight:700;color:' + cAcc + ';margin:12px 0 2px">' + esc(g.service) + '</div><div style="height:8px"></div>' : '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:' + cAcc + ';margin:10px 0">' + amount + '</div>') +
       '<div style="font-size:13px;color:#8C857A">' + (en ? "Code" : "Code") + '</div>' +
       '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed ' + cAcc + ';border-radius:10px;padding:10px 14px;display:inline-block;margin:6px 0 14px">' + esc(g.code) + '</div>' +
       (g.message ? '<p style="font-style:italic;font-size:15px;line-height:1.6;margin:8px 0 14px">« ' + esc(g.message) + ' »</p>' : '') +
@@ -1028,12 +1031,12 @@ async function createMember(URL_, KEY, blog, o) {
   const cnt = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blog) + "&number=like.HC-" + year + "-*&select=number&limit=10000");
   let n = 1; (cnt.ok && Array.isArray(cnt.data) ? cnt.data : []).forEach(function (x) { const mm = String(x.number || "").match(/(\d+)$/); const v = mm ? parseInt(mm[1], 10) : 0; if (v >= n) n = v + 1; });
   const ps = o.start || new Date(); const pe = o.end || (function () { const d = new Date(ps); d.setMonth(d.getMonth() + 1); return d; })();
-  const mu = new Date(ps); mu.setMonth(mu.getMonth() + (o.club.months || 3));
+  const mu = new Date(o.since || ps); mu.setMonth(mu.getMonth() + (o.club.months || 3));
   for (let tries = 0; tries < 3; tries++) {
     const row = { blog_id: blog, number: "HC-" + year + "-" + String(n + tries).padStart(4, "0"), club_id: o.club.id, club_name: o.club.name, price: (o.club.price || 0) * 100, name: o.name || "", email: o.email || "", phone: o.phone || "", lang: o.lang || "fr",
       status: "active", pay_mode: o.pay_mode || "manual", stripe_customer: o.stripe_customer || null, stripe_sub: o.stripe_sub || null, stripe_session: o.stripe_session || null,
-      started_at: ps.toISOString(), period_start: ps.toISOString(), period_end: pe.toISOString(), min_until: mu.toISOString().slice(0, 10), incl: inclFresh(o.club), pct: o.club.pct || 0, pct_products: o.club.pctProducts || 0, birthday: o.birthday || null,
-      log: [{ at: new Date().toISOString(), ev: "join", via: o.via || "", paid: !!o.paid, amount: o.amount || (o.club.price || 0) * 100 }] };
+      started_at: (o.since || ps).toISOString(), period_start: ps.toISOString(), period_end: pe.toISOString(), min_until: mu.toISOString().slice(0, 10), incl: inclFresh(o.club), pct: o.club.pct || 0, pct_products: o.club.pctProducts || 0, birthday: o.birthday || null,
+      log: [{ at: new Date().toISOString(), ev: o.since ? "transfer" : "join", via: o.via || "", paid: !!o.paid, amount: o.amount || (o.club.price || 0) * 100 }] };
     const ins = await sb(URL_, KEY, "members", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
     if (ins.ok && Array.isArray(ins.data) && ins.data[0]) return ins.data[0];
     const msg = JSON.stringify(ins.data || ""); if (!/duplicate|23505/.test(msg)) break;
@@ -1095,7 +1098,7 @@ async function sendClubEmails(m, kind) {
     '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed #E88FA8;border-radius:10px;padding:10px 14px;display:inline-block;margin:0 0 14px">' + esc(m.number) + '</div>' +
     '<p style="font-size:14px;line-height:1.6;margin:0 0 6px"><b>' + (en ? "Included every month" : "Inclus chaque mois") + '</b></p><ul style="font-size:14px;line-height:1.7;margin:0 0 12px;padding-left:20px">' + incl + '</ul>' +
     (m.pct ? '<p style="font-size:14px;line-height:1.6;margin:0 0 12px">' + (en ? "−" + m.pct + "% on additional treatments" : "−" + m.pct + " % sur les soins additionnels") + (m.pct_products ? (en ? ", −" + m.pct_products + "% on products" : ", −" + m.pct_products + " % sur les produits") : "") + '</p>' : (m.pct_products ? '<p style="font-size:14px;margin:0 0 12px">' + (en ? "−" + m.pct_products + "% on products" : "−" + m.pct_products + " % sur les produits") + '</p>' : '')) +
-    '<p style="font-size:13px;color:#8C857A;line-height:1.6;margin:0 0 16px">' + (en ? "Current month: " : "Mois en cours : ") + esc(fmt(m.period_start)) + ' → ' + esc(fmt(m.period_end)) + (m.min_until ? '<br>' + (en ? "Minimum commitment until " : "Engagement minimum jusqu'au ") + esc(fmt(m.min_until)) : '') + '</p>' +
+    '<p style="font-size:13px;color:#8C857A;line-height:1.6;margin:0 0 16px">' + (m.started_at && m.period_start && new Date(m.started_at) < new Date(new Date(m.period_start).getTime() - 86400000) ? (en ? "Member since " : "Membre depuis le ") + esc(fmt(m.started_at)) + '<br>' : '') + (en ? "Current month: " : "Mois en cours : ") + esc(fmt(m.period_start)) + ' → ' + esc(fmt(m.period_end)) + (m.min_until ? '<br>' + (en ? "Minimum commitment until " : "Engagement minimum jusqu'au ") + esc(fmt(m.min_until)) : '') + '</p>' +
     '<p style="text-align:center;margin:0 0 16px"><a href="' + esc(card) + '" style="display:inline-block;background:#B5567F;color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + (en ? "My membership card" : "Ma carte de membre") + '</a></p>' +
     '<p style="font-size:13px;line-height:1.6;color:#8C857A;margin:0">' + (en ? "To book your included treatments, simply contact the salon or book online with this email address. " : "Pour réserver vos soins inclus, contactez le salon ou réservez en ligne avec cette adresse e-mail. ") + (m.terms ? '<br><br>' + esc(m.terms) : '') + '</p>';
   const okC = m.email ? await send(m.email, (en ? "Welcome to the " : "Bienvenue au ") + m.club_name + " · " + m.number, wrap(en ? "Welcome!" : "Bienvenue !", body), m.replyTo) : false;
