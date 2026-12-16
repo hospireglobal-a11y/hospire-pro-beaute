@@ -260,6 +260,31 @@ module.exports = async function handler(req, res) {
     const x = r.ok && Array.isArray(r.data) && r.data[0]; if (!x) return json(res, 404, { error: "Carte introuvable" });
     return json(res, 200, { ok: true, brand: brand, phone: cfg.phone || "", book: BASE_URL + "/reserver.html?b=" + encodeURIComponent(blogId) + "&v=beauty&name=" + encodeURIComponent(brand) + "&gift=" + encodeURIComponent(x.code), code: x.code, amount: x.amount, balance: x.balance, status: x.status, service: x.service || "", to_name: x.to_name || "", buyer_name: x.buyer_name || "", message: x.message || "", expires_at: x.expires_at, lang: x.lang || "", tier: x.service ? null : tierFor(cfg, x.amount) });
   }
+  // ---------- Dossiers sur mesure (Royal Getaway, Bespoke…) : lien de paiement public ----------
+  if ((action === "bespokeView" && req.method === "GET") || (action === "bespokeCheckout" && req.method === "POST")) {
+    const P = req.method === "GET" ? q : b;
+    const rid = String(P.r || ""), qid = String(P.q || "");
+    if (!rid || !qid || bespokeTok(rid, qid, blogId) !== String(P.t || "")) return json(res, 404, { error: "Lien invalide" });
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(rid) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,name,email,date_time,status,bespoke");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0]; const bk = x && x.bespoke;
+    const rq = bk && Array.isArray(bk.requests) ? bk.requests.filter(function (z) { return z && z.id === qid; })[0] : null;
+    if (!x || !rq) return json(res, 404, { error: "Lien invalide" });
+    const blang = bk.lang === "en" ? "en" : "fr";
+    if (action === "bespokeView") return json(res, 200, { ok: true, brand: brand, title: bk.title || "", label: rq.label || "", amount: rq.amount, status: x.status === "cancelled" ? "cancelled" : rq.status, name: String(x.name || "").split(" ")[0], date: x.date_time, lang: blang, phone: cfg.phone || "" });
+    if (!ENABLED || !ACCT) return json(res, 400, { error: blang === "en" ? "Online payment is not available." : "Le paiement en ligne n'est pas disponible." });
+    if (x.status === "cancelled") return json(res, 400, { error: blang === "en" ? "This booking has been cancelled." : "Cette réservation a été annulée." });
+    if (rq.status === "paid") return json(res, 400, { error: blang === "en" ? "Already paid, thank you." : "Déjà payé, merci." });
+    const back = BASE_URL + "/paye.html?b=" + encodeURIComponent(blogId) + "&r=" + encodeURIComponent(rid) + "&q=" + encodeURIComponent(qid) + "&t=" + encodeURIComponent(String(P.t));
+    const meta = { kind: "bespoke", blog: blogId, resa: rid, req: qid, lang: blang };
+    const ss = await S.call("POST", "/v1/checkout/sessions", {
+      mode: "payment", locale: blang, metadata: meta, customer_email: x.email || undefined,
+      line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: rq.amount, product_data: { name: (brand + " · " + (bk.title || "") + " · " + (rq.label || "")).slice(0, 120) } } }],
+      payment_intent_data: { metadata: meta, description: (brand + " · " + (bk.title || "") + " · " + (rq.label || "")).slice(0, 200) },
+      success_url: back + "&paid=1&s={CHECKOUT_SESSION_ID}", cancel_url: back + "&cancelled=1"
+    }, { account: ACCT });
+    if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
+    return json(res, 200, { ok: true, url: ss.data.url });
+  }
   if (action === "giftCheck" && req.method === "GET") {
     const c = await codeRow(q.code);
     if (!c) return json(res, 200, { ok: false });
@@ -615,6 +640,53 @@ module.exports = async function handler(req, res) {
     const r = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&code=eq." + encodeURIComponent(String(b.code || "").toUpperCase()), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "void", updated_at: new Date().toISOString() }) });
     return json(res, 200, { ok: r.ok });
   }
+  // ---------- Dossiers sur mesure : fiche, demandes de paiement, confirmation ----------
+  if (action === "bespokeSave" || action === "bespokeRequest" || action === "bespokeEmail" || action === "bespokeCancelRequest") {
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0];
+    if (!x) return json(res, 404, { error: "Réservation introuvable" });
+    const cur = (x.bespoke && typeof x.bespoke === "object") ? x.bespoke : {};
+    const s2 = function (v, n) { return String(v == null ? "" : v).slice(0, n || 300); };
+    if (action === "bespokeSave") {
+      const d = b.data || {};
+      const nb = Object.assign({}, cur, {
+        title: s2(d.title, 120), lang: d.lang === "en" ? "en" : "fr", total: Math.max(0, Math.round((parseFloat(d.total) || 0) * 100)),
+        itin: { hotel: s2(d.hotel, 200), checkin: s2(d.checkin, 120), limo: s2(d.limo, 300), dinner: s2(d.dinner, 300), extra: s2(d.extra, 1500) },
+        terms: s2(d.terms, 1000), internal: s2(d.internal, 1500),
+        check: { hotel: !!(d.check && d.check.hotel), limo: !!(d.check && d.check.limo), dinner: !!(d.check && d.check.dinner), extra: !!(d.check && d.check.extra) },
+        requests: Array.isArray(cur.requests) ? cur.requests : [], updated_at: new Date().toISOString()
+      });
+      const u = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ bespoke: nb }) });
+      return json(res, u.ok ? 200 : 500, u.ok ? { ok: true, bespoke: bespokePublic(nb, x.id, blogId) } : { error: "Enregistrement impossible" });
+    }
+    if (action === "bespokeRequest") {
+      const amt = Math.round((parseFloat(b.amount) || 0) * 100);
+      if (!(amt >= 100) || amt > 2000000) return json(res, 400, { error: "Montant invalide" });
+      const reqs = (Array.isArray(cur.requests) ? cur.requests : []).slice();
+      const rq = { id: "q" + Date.now().toString(36) + crypto.randomBytes(2).toString("hex"), label: s2(b.label || "Paiement", 80), amount: amt, status: "open", created_at: new Date().toISOString() };
+      reqs.push(rq);
+      const nb = Object.assign({}, cur, { requests: reqs });
+      const u = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ bespoke: nb }) });
+      if (!u.ok) return json(res, 500, { error: "Enregistrement impossible" });
+      return json(res, 200, { ok: true, request: Object.assign({}, rq, { url: bespokeUrl(x.id, rq.id, blogId) }), bespoke: bespokePublic(nb, x.id, blogId) });
+    }
+    if (action === "bespokeCancelRequest") {
+      const reqs = (Array.isArray(cur.requests) ? cur.requests : []).map(function (z) { return z && z.id === String(b.req) && z.status === "open" ? Object.assign({}, z, { status: "void" }) : z; });
+      const nb = Object.assign({}, cur, { requests: reqs });
+      await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ bespoke: nb }) });
+      return json(res, 200, { ok: true, bespoke: bespokePublic(nb, x.id, blogId) });
+    }
+    // bespokeEmail : confirmation personnalisée à la cliente (+ copie à l'institut)
+    if (!x.email) return json(res, 400, { error: "Pas d'e-mail pour cette réservation." });
+    const ok = await sendBespokeEmail(Object.assign({}, x, { bespoke: cur }), { brand: brand, replyTo: cfg.email || "", ownerEmail: b.copy === false ? "" : (cfg.email || ""), phone: cfg.phone || "", address: cfg.address || "", tz: cfg.tz || "Europe/Zurich", blog: blogId, theme: await siteTheme(URL_, KEY, blogId) }, "confirm");
+    if (ok) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ bespoke: Object.assign({}, cur, { sent_at: new Date().toISOString() }) }) });
+    return json(res, ok ? 200 : 502, ok ? { ok: true } : { error: "Envoi impossible" });
+  }
+  if (action === "bespokeGet") {
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,bespoke");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0]; if (!x) return json(res, 404, { error: "Réservation introuvable" });
+    return json(res, 200, { ok: true, bespoke: bespokePublic(x.bespoke || {}, x.id, blogId) });
+  }
   // ---------- Privilege Club : gestion des membres ----------
   const ownerCtx = { brand: brand, replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", blog: blogId, terms: String(cfg.clubTerms || ""), phone: cfg.phone || "" };
   if (action === "memberList") {
@@ -749,6 +821,27 @@ async function finalize(URL_, KEY, acct, sess) {
     const fin = await bookCall({ blogId: m.blog, action: "paid", id: x.id, _secret: KEY, payLine: payLine, set: set });
     return { id: x.id, manage: (fin.body && fin.body.manage) || "", payLine: payLine };
   }
+  if (m.kind === "bespoke") {
+    if (sess.payment_status !== "paid") return { pending: true };
+    const xr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(m.resa) + "&blog_id=eq." + encodeURIComponent(m.blog) + "&select=*");
+    const x = xr.ok && Array.isArray(xr.data) && xr.data[0]; if (!x) return { error: "réservation introuvable" };
+    const bk = (x.bespoke && typeof x.bespoke === "object") ? x.bespoke : {};
+    const reqs = (Array.isArray(bk.requests) ? bk.requests : []).slice();
+    const i = reqs.findIndex(function (z) { return z && z.id === m.req; }); if (i < 0) return { error: "demande introuvable" };
+    if (reqs[i].status === "paid" || reqs.some(function (z) { return z && z.session === sess.id; })) return { already: true, amount: reqs[i].amount, label: reqs[i].label };
+    const pi = typeof sess.payment_intent === "string" ? sess.payment_intent : (sess.payment_intent && sess.payment_intent.id) || null;
+    reqs[i] = Object.assign({}, reqs[i], { status: "paid", paid_at: new Date().toISOString(), session: sess.id, pi: pi, paid: sess.amount_total });
+    const paidSum = reqs.reduce(function (a, z) { return a + (z && z.status === "paid" ? (z.paid || z.amount || 0) : 0); }, 0);
+    const nb = Object.assign({}, bk, { requests: reqs });
+    const set = { bespoke: nb, pay_amount: paidSum, pay_currency: "chf", pay_status: bk.total && paidSum >= bk.total ? "paid" : "deposit", stripe_pi: pi || x.stripe_pi || null };
+    if (!x.paid_at) set.paid_at = new Date().toISOString();
+    if (x.status === "pending" || x.status === "awaiting_payment") set.status = "confirmed";
+    await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(x.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(set) });
+    const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
+    const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
+    await sendBespokeEmail(Object.assign({}, x, set), { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", phone: cfg.phone || "", address: cfg.address || "", tz: cfg.tz || "Europe/Zurich", blog: m.blog, theme: await siteTheme(URL_, KEY, m.blog), paidReq: reqs[i] }, "paid");
+    return { amount: sess.amount_total, label: reqs[i].label, title: bk.title || "" };
+  }
   if (m.kind === "order") {
     if (sess.payment_status !== "paid") return { pending: true };
     const ex = await sb(URL_, KEY, "orders?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,number,amount");
@@ -852,6 +945,41 @@ async function sendGiftEmails(g) {
   } else {
     ok = await send(g.buyer_email, (en ? "Your gift card " : "Votre carte cadeau ") + g.brand + " 🎁", card(en ? "Gift card" : "Carte cadeau", en ? "Offer this code, or use it yourself when booking online or at the salon." : "Offrez ce code, ou utilisez-le vous-même lors d'une réservation en ligne ou au salon."));
   }
+  return ok;
+}
+
+// ---------- Dossiers sur mesure ----------
+function bespokeTok(rid, qid, blog) { return crypto.createHmac("sha256", (process.env.MANAGE_SECRET || process.env.SUPABASE_SERVICE_KEY || "")).update("bespoke:" + rid + ":" + qid + ":" + blog).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 24); }
+function bespokeUrl(rid, qid, blog) { return BASE_URL + "/paye.html?b=" + encodeURIComponent(blog) + "&r=" + encodeURIComponent(rid) + "&q=" + encodeURIComponent(qid) + "&t=" + encodeURIComponent(bespokeTok(rid, qid, blog)); }
+function bespokePublic(bk, rid, blog) { return Object.assign({}, bk, { requests: (Array.isArray(bk.requests) ? bk.requests : []).map(function (z) { return Object.assign({}, z, { url: z.status === "open" ? bespokeUrl(rid, z.id, blog) : "" }); }) }); }
+async function sendBespokeEmail(x, o, kind) {
+  const RK = (process.env.RESEND_API_KEY || "").trim(), FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
+  if (!RK) return false;
+  const bk = x.bespoke || {}, en = bk.lang === "en", it = bk.itin || {};
+  const th = o.theme || {}, cInk = th.ink || "#1E1A16", cBg = th.bg || "#F7F2EA", cLine = th.line || "#EAE1D3", cMuted = th.muted || "#8C8273", cAcc = th.accent || "#B8924F", cBtn = th.dark || "#2E4636";
+  const when = new Date(x.date_time).toLocaleString(en ? "en-GB" : "fr-CH", { timeZone: o.tz || "Europe/Zurich", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const reqs = Array.isArray(bk.requests) ? bk.requests : [];
+  const paid = reqs.reduce(function (a, z) { return a + (z && z.status === "paid" ? (z.paid || z.amount || 0) : 0); }, 0);
+  const rest = Math.max(0, (bk.total || 0) - paid);
+  const open = reqs.filter(function (z) { return z && z.status === "open"; });
+  const row = function (k, v) { return v ? '<tr><td style="padding:7px 12px 7px 0;color:' + cMuted + ';font-size:13px;vertical-align:top;white-space:nowrap">' + esc(k) + '</td><td style="padding:7px 0;font-size:14px;line-height:1.5">' + esc(v).replace(/\n/g, "<br>") + '</td></tr>' : ""; };
+  const L = en ? { wel: "Your HIDEOUT experience", hotel: "Hotel", checkin: "Check-in", limo: "Limousine", hide: "At HIDEOUT", dinner: "Dinner", total: "Total", paid: "Paid", rest: "Remaining", pay: "Pay", conf: "Your experience is confirmed", hi: "Dear ", intro: "We are delighted to welcome you. Here is your personalised programme.", q: "Any question? Simply reply to this email", thanks: "Payment received, thank you", rcv: "We have received your payment of " } : { wel: "Votre expérience HIDEOUT", hotel: "Hôtel", checkin: "Arrivée", limo: "Limousine", hide: "À HIDEOUT", dinner: "Dîner", total: "Total", paid: "Payé", rest: "Reste à régler", pay: "Payer", conf: "Votre expérience est confirmée", hi: "Bonjour ", intro: "Nous sommes ravis de vous accueillir. Voici votre programme personnalisé.", q: "Une question ? Répondez simplement à cet e-mail", thanks: "Paiement reçu, merci", rcv: "Nous avons bien reçu votre paiement de " };
+  const first = String(x.name || "").split(" ")[0];
+  const prog = '<table style="width:100%;border-collapse:collapse;margin:6px 0 14px">' + row(L.hotel, it.hotel) + row(L.checkin, it.checkin) + row(L.limo, it.limo) + row(L.hide, when + (x.service_dur ? " · " + Math.round(x.service_dur / 60 * 10) / 10 + " h" : "")) + row(L.dinner, it.dinner) + '</table>' + (it.extra ? '<p style="font-size:14px;line-height:1.6;margin:0 0 14px">' + esc(it.extra).replace(/\n/g, "<br>") + '</p>' : "");
+  const money = bk.total ? '<table style="width:100%;border-collapse:collapse;border-top:1px solid ' + cLine + ';margin-top:6px">' + row(L.total, S.chf(bk.total)) + row(L.paid, S.chf(paid)) + (rest ? row(L.rest, S.chf(rest)) : "") + '</table>' : "";
+  const btns = open.map(function (z) { return '<p style="margin:10px 0;text-align:center"><a href="' + esc(bespokeUrl(x.id, z.id, o.blog)) + '" style="display:inline-block;background:' + cBtn + ';color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + esc(L.pay + " " + S.chf(z.amount) + " · " + (z.label || "")) + '</a></p>'; }).join("");
+  const card = function (title, intro, body) { return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:' + cInk + '"><div style="background:' + cBg + ';border:1px solid ' + cLine + ';border-radius:16px;padding:26px 28px"><div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:' + cAcc + ';text-align:center">' + esc(o.brand) + '</div><div style="font-family:Georgia,serif;font-size:25px;margin:10px 0 2px;text-align:center">' + title + '</div>' + (bk.title ? '<div style="text-align:center;color:' + cMuted + ';font-size:14px;margin-bottom:16px">' + esc(bk.title) + '</div>' : "") + '<p style="font-size:14px;line-height:1.6;margin:0 0 12px">' + intro + '</p>' + body + (bk.terms ? '<p style="font-size:12px;color:' + cMuted + ';line-height:1.6;margin:14px 0 0">' + esc(bk.terms).replace(/\n/g, "<br>") + '</p>' : "") + '<p style="font-size:12px;color:' + cMuted + ';margin:14px 0 0;text-align:center">' + L.q + (o.phone ? " · " + esc(o.phone) : "") + (o.address ? "<br>" + esc(o.address) : "") + '</p></div></div>'; };
+  async function send(to, subject, html, replyTo) { try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: o.brand + " <" + FROM + ">", to: [to], subject: subject, html: html, reply_to: replyTo || undefined }) }); return r.ok; } catch (e) { return false; } }
+  if (kind === "confirm") {
+    const html = card(L.conf, esc(L.hi + first) + ",<br>" + L.intro, prog + money + btns);
+    const ok = await send(x.email, (en ? "Your " : "Votre ") + (bk.title || L.wel) + " · " + when, html, o.replyTo);
+    if (o.ownerEmail) await send(o.ownerEmail, "Copie · " + (bk.title || "Sur mesure") + " · " + (x.name || ""), html, x.email);
+    return ok;
+  }
+  // paiement reçu : reçu à la cliente + alerte à l'institut
+  const pr = o.paidReq || {};
+  const ok = await send(x.email, L.thanks + " · " + (bk.title || o.brand), card(L.thanks, esc(L.hi + first) + ",<br>" + L.rcv + "<b>" + esc(S.chf(pr.paid || pr.amount || 0)) + "</b> (" + esc(pr.label || "") + ").", prog + money), o.replyTo);
+  if (o.ownerEmail) await send(o.ownerEmail, (o.ownerLang === "en" ? "💳 Payment received · " : "💳 Paiement reçu · ") + S.chf(pr.paid || pr.amount || 0) + " · " + (bk.title || "") + " · " + (x.name || ""), '<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6">' + esc(x.name || "") + " · " + esc(bk.title || "") + "<br>" + esc(pr.label || "") + " : <b>" + esc(S.chf(pr.paid || pr.amount || 0)) + "</b><br>" + (o.ownerLang === "en" ? "Total paid: " : "Total payé : ") + esc(S.chf(paid)) + (bk.total ? " / " + esc(S.chf(bk.total)) : "") + "<br>" + esc(when) + "</div>", x.email);
   return ok;
 }
 
