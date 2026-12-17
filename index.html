@@ -1291,6 +1291,8 @@
   <div class="field"><label>Date et heure</label><input type="datetime-local" id="nr_dt"></div>
   <div class="field" id="nrf_presta" style="display:none"><label>Prestation(s)</label><div id="nr_prestaList"></div><button type="button" id="nr_addPresta" class="btn ghost" style="width:100%;margin-top:2px;font-size:13px;padding:9px" onclick="_nrPickerToggle()">+ Ajouter une prestation</button><div id="nr_picker" class="nrp" style="display:none"></div><div id="nr_prestaTotal" style="margin-top:6px;font-size:12.5px;color:var(--gold);font-weight:600"></div></div>
   <div class="field" id="nrf_staff" style="display:none"><label>Avec qui ?</label><select id="nr_staff"></select></div>
+  <div class="field" id="nrf_staff2" style="display:none"><label>Et avec qui ? (2ᵉ praticienne, soin en duo)</label><select id="nr_staff2"></select></div>
+  <div id="nr_hint" class="nr-tag" style="display:none"></div>
   <div style="display:flex;gap:12px">
     <div class="field" id="nrf_adults" style="flex:1"><label>Adultes</label><input type="number" id="nr_adults" min="1" value="2"></div>
     <div class="field" id="nrf_children" style="flex:1"><label>Enfants</label><input type="number" id="nr_children" min="0" value="0"></div>
@@ -3809,8 +3811,9 @@ window.openNewResa=async function(){
     _nrPickerIndex(carte);
     _nrSetSel([]);
     _nrPickerToggle(true);
-    var ss=document.getElementById('nr_staff');ss.innerHTML='<option value="">Sans préférence</option>';
-    (window.__resaStaff||[]).forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.name;ss.appendChild(o);});
+    var ss=document.getElementById('nr_staff'),ss2=document.getElementById('nr_staff2');ss.innerHTML='<option value="">Sans préférence</option>';ss2.innerHTML='<option value="">Sans préférence</option>';
+    (window.__resaStaff||[]).forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.name;ss.appendChild(o);ss2.appendChild(o.cloneNode(true));});
+    window.__nrBespokeState=null;var wm0=document.getElementById('nr_sendmail');if(wm0)wm0.checked=true;_nrStaffUi();
     document.getElementById('nrf_presta').style.display=(window.__nrItems||[]).length?'':'none';
     document.getElementById('nrf_staff').style.display=((window.__resaStaff||[]).length>1)?'':'none';
     document.getElementById('nrf_adults').style.display='none';
@@ -3839,6 +3842,7 @@ window.resaEdit=async function(){
     _nrSetSel(parts.map(function(nm){var k=_normKey(nm);return (window.__nrItems||[]).filter(function(it){return _normKey(it.name)===k;})[0]||{name:nm,dur:0,price:'',g:null};}));
     _nrPickerToggle(false);
     var ss=document.getElementById('nr_staff');if(ss)ss.value=(x.staff_id!=null?String(x.staff_id):'');
+    var ss2=document.getElementById('nr_staff2');if(ss2)ss2.value=(x.staff2_id!=null?String(x.staff2_id):'');window.__nrBespokeState=null;_nrStaffUi();
     var sl=document.querySelector('#nrf_staff label');if(sl)sl.innerHTML=x.staff_pending?'Avec qui ? <b style="color:var(--rouge,#C9564F)">— à attribuer</b>':'Avec qui ?';
   }else{
     set('nr_allergens',x.allergens);
@@ -3959,7 +3963,19 @@ function _nrReadPresta(){
   var names=[],total=0;(window.__nrSel||[]).forEach(function(it){total+=parseInt(it.dur,10)||0;if(it.name)names.push(it.name);});
   return {dur:total,service:names.join(' + '),count:names.length};
 }
-function _nrRecomputePresta(){var r=_nrReadPresta();var t=document.getElementById('nr_prestaTotal');if(t)t.textContent=(r.count>1)?(r.count+' prestations · '+r.dur+' min au total'):'';}
+function _nrRecomputePresta(){var r=_nrReadPresta();var t=document.getElementById('nr_prestaTotal');if(t)t.textContent=(r.count>1)?(r.count+' prestations · '+r.dur+' min au total'):'';_nrStaffUi();}
+/* Selon les prestations choisies : 2ᵉ praticienne (duo), conseil « Sur mesure » */
+function _nrStaffUi(){
+  var sel=window.__nrSel||[];var svc=sel.map(function(it){return it.name;}).join(' + ');var ru=_carteRulesFor(svc);
+  var f2=document.getElementById('nrf_staff2');if(f2)f2.style.display=(ru.active&&ru.nstaff>1&&(window.__resaStaff||[]).length>1)?'':'none';
+  var f1=document.getElementById('nrf_staff');if(f1&&(window.__resaStaff||[]).length>1)f1.style.display=(ru.active&&ru.noStaff)?'none':'';
+  var hint=document.getElementById('nr_hint');if(!hint)return;var bk=sel.some(function(it){return it.bespoke;});var msg='';
+  if(bk)msg='✨ Expérience sur mesure : après l\'enregistrement, le dossier « Sur mesure » s\'ouvre pour l\'hôtel, la limousine, le dîner, l\'acompte et la confirmation personnalisée (c\'est elle qui part à la cliente).';
+  else if(ru.active&&ru.nstaff>1)msg='Soin en duo : deux praticiennes sont réservées en même temps. Laisse « Sans préférence » pour que l\'app choisisse les praticiennes libres.';
+  hint.textContent=msg;hint.style.display=msg?'':'none';
+  if(window.__nrBespokeState!==bk){window.__nrBespokeState=bk;var wm=document.getElementById('nr_sendmail');if(wm&&!window.__editResaId)wm.checked=!bk;}
+}
+async function _freeStaffList(cands,startISO,endISO,excludeId){var out=[];for(var i=0;i<cands.length;i++){var id=await findFreeStaff([cands[i]],startISO,endISO,excludeId);if(id)out.push(cands[i]);}return out;}
 /* Règles de la carte (praticiennes autorisées, salle, duo, sans praticienne) — mêmes règles que le widget */
 function _carteRulesFor(service){
   var carte=(window.__site&&__site.carte)||[],out={active:false,staff:null,room:null,seats:1,nstaff:1,noStaff:false,ownerStaff:false};
@@ -3983,6 +3999,7 @@ async function resaCreateBeauty(){
   var name=g('nr_name'),dt=g('nr_dt'),src=g('nr_src'),phone=g('nr_phone'),email=g('nr_email'),notes=g('nr_notes');
   var _p=_nrReadPresta();var dur=_p.dur,service=_p.service;
   var staffId=(document.getElementById('nr_staff')&&document.getElementById('nr_staff').value)||'';
+  var staff2Id=(document.getElementById('nr_staff2')&&document.getElementById('nr_staff2').value)||'';
   var editId=window.__editResaId||null;
   var prev=editId?(__resaCache||[]).filter(function(r){return r.id===editId;})[0]:null;
   if(!name||!dt){res.style.color='var(--rouge)';res.textContent='Indique au moins le nom et la date.';return;}
@@ -3994,12 +4011,14 @@ async function resaCreateBeauty(){
   if(!window.__resaStaff||!window.__resaStaff.length){try{await loadResaCfg();}catch(e){}}
   if(!window.__resaCfg||!window.__resaCfg.windows||!Object.keys(window.__resaCfg.windows).length){try{await loadResaCfg();}catch(e){}}
   if(!_beautyWithinHours(dt,dur)){res.style.color='var(--rouge)';res.textContent="Hors des horaires d'ouverture ce jour-là (jour fermé ou heure hors créneau).";return;}
-  var cands=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});
+  var allStaff=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});var cands=allStaff;
   if(staffId)cands=cands.filter(function(s){return String(s.id)===String(staffId);});
   if(!cands.length){res.style.color='var(--rouge)';res.textContent='Ajoute au moins un·e praticien·ne dans la configuration.';return;}
   if((!window.__site||!(__site.carte||[]).length)&&window.loadSite){try{await window.loadSite();}catch(e){}}
   var _ru=_carteRulesFor(service);
   if(_ru.active&&_ru.staff&&!staffId){var _el=cands.filter(function(s){return _ru.staff.indexOf(String(s.id))>=0;});if(_el.length)cands=_el;}
+  var elig2=allStaff;if(_ru.active&&_ru.staff){var _e2=allStaff.filter(function(s){return _ru.staff.indexOf(String(s.id))>=0;});if(_e2.length)elig2=_e2;}
+  if(_ru.active&&_ru.nstaff>1&&staff2Id&&staffId&&String(staff2Id)===String(staffId)){res.style.color='var(--rouge)';res.textContent='Choisis deux praticiennes différentes pour ce soin en duo.';return;}
   if(_ru.active&&_ru.room){var _rr=((window.__resaCfg&&window.__resaCfg.rooms)||[]).filter(function(r){return r.id===_ru.room;})[0];var _cap=_rr?Math.max(1,parseInt(_rr.cap,10)||1):1;
     var _used=await _roomUsed(_ru.room,startISO,endISO,editId);
     if(_used+_ru.seats>_cap){res.style.color='var(--rouge)';res.textContent='« '+(_rr?_rr.name:'Salle')+' » est complète à cette heure ('+_used+'/'+_cap+').';return;}}
@@ -4013,8 +4032,12 @@ async function resaCreateBeauty(){
   else{
     if(!freeId)freeId=await findFreeStaff(cands,startISO,endISO,editId);
     if(!freeId){res.style.color='var(--rouge)';res.textContent='Complet à cette heure pour cette prestation.';return;}
-    if(_ru.active&&_ru.nstaff>1){free2=await findFreeStaff(cands.filter(function(s){return String(s.id)!==String(freeId);}),startISO,endISO,editId);
-      if(!free2){res.style.color='var(--rouge)';res.textContent='Il faut 2 praticiennes libres à cette heure pour ce soin (duo).';return;}}
+    if(_ru.active&&_ru.nstaff>1){
+      var c2=elig2.filter(function(s){return String(s.id)!==String(freeId);});if(staff2Id)c2=c2.filter(function(s){return String(s.id)===String(staff2Id);});
+      if(prev&&prev.staff2_id&&(!staff2Id||String(staff2Id)===String(prev.staff2_id))&&String(prev.staff2_id)!==String(freeId)){var k2=await findFreeStaff(elig2.filter(function(s){return String(s.id)===String(prev.staff2_id);}),startISO,endISO,editId);if(k2)free2=k2;}
+      if(!free2)free2=await findFreeStaff(c2,startISO,endISO,editId);
+      if(!free2){var fl=await _freeStaffList(elig2,startISO,endISO,editId);res.style.color='var(--rouge)';
+        res.textContent=(staff2Id?_staffName(staff2Id)+' n\'est pas libre à cette heure. ':'Il faut 2 praticiennes libres à cette heure pour ce soin en duo. ')+(fl.length?'Libre(s) : '+fl.map(function(s){return s.name;}).join(', ')+'.':'Aucune praticienne autorisée n\'est libre.');return;}}
   }
   var payload={blog_id:window.currentBlog,name:name,phone:phone,email:email,contact:(phone||email),adults:1,children:0,covers:1,date_time:startISO,end_time:endISO,source:src,notes:notes,status:(prev?prev.status:'confirmed'),consent:true,staff_id:freeId,service:service,service_dur:dur};
   if(_ru.active){payload.staff2_id=free2||null;payload.room_id=_ru.room||null;payload.room_seats=_ru.room?_ru.seats:null;}
@@ -4033,8 +4056,10 @@ async function resaCreateBeauty(){
     }
     res.style.color='var(--vert)';res.textContent=(editId?'✓ Rendez-vous modifié':'✓ Rendez-vous enregistré')+(email&&wantMail&&wantMail.checked?' · email envoyé':'')+' !';
     window.__editResaId=null;
+    var newId=editId||(r&&r.data&&r.data[0]&&r.data[0].id)||null;var hasBk=(window.__nrSel||[]).some(function(it){return it.bespoke;});
     setTimeout(function(){document.getElementById('newResaModal').style.display='none';},900);
-    loadResa();
+    await loadResa();
+    if(hasBk&&newId&&window.bespokeOpen){if(!(__resaCache||[]).some(function(z){return z.id===newId;}))__resaCache.push(Object.assign({id:newId},payload));__resaId=newId;setTimeout(function(){bespokeOpen();},950);}
   }catch(e){res.style.color='var(--rouge)';res.textContent='Erreur : '+String(e);}
 }
 window.resaCreate=async function(){
