@@ -401,6 +401,35 @@ module.exports = async function handler(req, res) {
   }
 
   // POST action=waitlist {date, name, email, phone, service, dur, consent} : « Me prévenir si une place se libère »
+  // POST action=bespokeRequest : demande sur mesure depuis le site (Bespoke / Corporate / Groupe / Getaway) → table bespoke_requests + e-mails
+  if (beauty && req.method === "POST" && b.action === "bespokeRequest") {
+    if (String(b.website || "").trim()) return json(res, 200, { ok: true }); // pot de miel
+    const clean = function (v, n) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n); };
+    const name = clean(b.name, 80), email = clean(b.email, 120), phone = clean(b.phone, 40);
+    if (!name || (!email && !phone)) return json(res, 400, { error: "name + email/phone requis" });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "email invalide" });
+    const rl = (String(b.lang || "").toLowerCase() === "en") ? "en" : "fr";
+    const TYPES = ["solo", "couple", "celebration", "corporate", "getaway", "group"];
+    const type = TYPES.indexOf(String(b.type || "").toLowerCase()) >= 0 ? String(b.type).toLowerCase() : "other";
+    const row = { blog_id: blogId, name: name, email: email, phone: phone, lang: rl, type: type, wanted_date: clean(b.date, 40), people: Math.max(0, Math.min(500, parseInt(b.people, 10) || 0)) || null, occasion: clean(b.occasion, 120), wishes: clean(b.wishes, 1500), budget: clean(b.budget, 40), status: "new" };
+    const ins = await sb("bespoke_requests", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }, URL, KEY);
+    if (!ins.ok) return json(res, 502, { error: "Enregistrement impossible" });
+    const LBL = { solo: "Royal Bespoke Solo", couple: "Royal Bespoke Couple", celebration: "Private Celebration", corporate: "Corporate", getaway: "Geneva Luxury Getaway", group: rl === "en" ? "Group" : "Groupe", other: rl === "en" ? "Bespoke" : "Sur mesure" };
+    const RK = (process.env.RESEND_API_KEY || "").trim(), FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
+    const send = async function (to, subject, html, replyTo) { if (!RK || !to) return false; try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(brandCfg) + " <" + FROM + ">", to: [to], subject: subject, html: html, reply_to: replyTo || undefined }) }); return r.ok; } catch (e) { return false; } };
+    const wrap = function (body) { return '<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1A1510;font-size:14px;line-height:1.6"><div style="background:#1A1510;color:#F5F0E8;padding:18px 22px;border-radius:14px 14px 0 0"><div style="font-size:19px;font-weight:600">' + esc(brandCfg) + '</div></div><div style="border:1px solid #EAE4D9;border-top:none;border-radius:0 0 14px 14px;padding:20px 22px">' + body + '</div></div>'; };
+    const lines = [["Type", LBL[type]], [rl === "en" ? "Date" : "Date souhaitée", row.wanted_date], [rl === "en" ? "Guests" : "Personnes", row.people], ["Occasion", row.occasion], ["Budget", row.budget], [rl === "en" ? "Wishes" : "Envies", row.wishes]].filter(function (l) { return l[1]; });
+    const table = '<table style="font-size:14px;line-height:1.8">' + lines.map(function (l) { return '<tr><td style="color:#8C857A;padding-right:12px;vertical-align:top">' + esc(l[0]) + '</td><td>' + esc(l[1]) + '</td></tr>'; }).join('') + '</table>';
+    const toOwner = (OWNLANG === "en") ? '<p><b>New bespoke request</b> from <b>' + esc(name) + '</b>' + (phone ? ' · ' + esc(phone) : '') + (email ? ' · ' + esc(email) : '') + '</p>' + table + '<p style="color:#8C857A;font-size:13px">Open .HOSPIRE PRO → Mon studio → « Demandes sur mesure » to reply, then create the appointment and the ✨ Sur mesure file.</p>'
+      : '<p><b>Nouvelle demande sur mesure</b> de <b>' + esc(name) + '</b>' + (phone ? ' · ' + esc(phone) : '') + (email ? ' · ' + esc(email) : '') + '</p>' + table + '<p style="color:#8C857A;font-size:13px">Ouvre .HOSPIRE PRO → Mon studio → « Demandes sur mesure » pour répondre, puis crée le rendez-vous et le dossier ✨ Sur mesure.</p>';
+    const toClient = rl === "en" ? '<p>Hello ' + esc(name) + ',</p><p>Thank you for your request. We have received it and will come back to you within 24 hours with a tailored proposal.</p>' + table + '<p style="color:#8C857A;font-size:13px">' + esc(brandCfg) + (cfg.phone ? ' · ' + esc(cfg.phone) : '') + '</p>'
+      : '<p>Bonjour ' + esc(name) + ',</p><p>Merci pour votre demande. Nous l\'avons bien reçue et revenons vers vous sous 24 h avec une proposition sur mesure.</p>' + table + '<p style="color:#8C857A;font-size:13px">' + esc(brandCfg) + (cfg.phone ? ' · ' + esc(cfg.phone) : '') + '</p>';
+    await Promise.all([
+      cfg.email ? send(cfg.email, (OWNLANG === "en" ? "✨ Bespoke request · " : "✨ Demande sur mesure · ") + LBL[type] + " · " + name, wrap(toOwner), email || undefined) : null,
+      email ? send(email, (rl === "en" ? "Your request · " : "Votre demande · ") + brandCfg, wrap(toClient), cfg.email || undefined) : null
+    ]);
+    return json(res, 200, { ok: true });
+  }
   if (beauty && req.method === "POST" && b.action === "waitlist") {
     const date = String(b.date || "").trim();
     const name = String(b.name || "").trim().slice(0, 120), email = String(b.email || "").trim().slice(0, 160);
