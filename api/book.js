@@ -113,8 +113,10 @@ module.exports = async function handler(req, res) {
   const beauty = (cfg.mode === "beauty");
   let staff = [];
   if (beauty) {
-    const stR = await sb("resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name&order=sort.asc", {}, URL, KEY);
-    staff = (stR.data || []).map(function (s) { return { id: s.id, name: s.name }; });
+    let stR = await sb("resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name,absences&order=sort.asc", {}, URL, KEY);
+    if (!stR.ok) stR = await sb("resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name&order=sort.asc", {}, URL, KEY); // colonne absences absente
+    // Absences (congé, formation, pause) déclarées par la praticienne ou la responsable : la praticienne n'est pas proposée sur ces plages.
+    staff = (stR.data || []).map(function (s) { return { id: s.id, name: s.name, abs: (Array.isArray(s.absences) ? s.absences : []).map(function (a) { return { s: Date.parse(a && a.from), e: Date.parse(a && a.to) }; }).filter(function (a) { return !isNaN(a.s) && !isNaN(a.e) && a.e > a.s; }) }; });
   }
   function reqDur(v) { var n = parseInt(v, 10); return (n && n > 0) ? n : turn; }
   async function dayResaStaff(dateStr) {
@@ -130,9 +132,11 @@ module.exports = async function handler(req, res) {
     });
     return out;
   }
+  function staffAbsent(st, sMs, eMs) { return (st.abs || []).some(function (a) { return a.s < eMs && a.e > sMs; }); }
   function freeStaff(cands, existing, sMs, eMs) {
     for (let i = 0; i < cands.length; i++) {
       const st = cands[i];
+      if (staffAbsent(st, sMs, eMs)) continue;
       const clash = existing.some(function (r) { return r.staff_id === st.id && r.s < eMs && r.e > sMs; });
       if (!clash) return st;
     }
@@ -424,7 +428,7 @@ module.exports = async function handler(req, res) {
     const wantStaff = rules.ownerStaff ? "" : String(q.staffId || "").trim();
     const cands = wantStaff ? staff.filter(function (s) { return s.id === wantStaff; }) : staff;
     if (!cands.length) return json(res, 200, { slots: [], reason: "staff_unknown" });
-    const staffOut = rules.active ? ((rules.noStaff || rules.nstaff > 1 || rules.ownerStaff) ? [] : eligible(staff, rules)) : staff;
+    const staffOut = (rules.active ? ((rules.noStaff || rules.nstaff > 1 || rules.ownerStaff) ? [] : eligible(staff, rules)) : staff).map(function (x) { return { id: x.id, name: x.name }; });
     const av = await slotsFor(date, dur, cands, exId, rules);
     if (av.reason) return json(res, 200, { slots: [], reason: av.reason, staff: staffOut, ownerStaff: !!rules.ownerStaff });
     const slots = av.slots;
