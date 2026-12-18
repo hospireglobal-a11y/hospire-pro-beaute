@@ -994,6 +994,7 @@
         <div style="display:flex;align-items:center;gap:8px"><button class="btn ghost sm" onclick="resaWeek(-1)">‹</button><span class="eyebrow" id="rs_weeklabel" style="margin:0">—</span><button class="btn ghost sm" onclick="resaWeek(1)">›</button></div>
       </div>
       <div id="resaPauseBanner" style="display:none;margin-bottom:16px;padding:12px 16px;border-radius:14px;background:rgba(232,143,168,.12);border:1px solid rgba(232,143,168,.4);color:#b5567f;font-size:13.5px;display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"></div>
+      <div id="bkReqBox" style="display:none;margin-bottom:16px"></div>
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px" class="g4stat">
         <div class="card"><div style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600">Couverts · semaine</div><div class="disp" id="rs_covers" style="font-size:36px;font-weight:600;margin-top:8px">—</div><div style="color:var(--muted);font-size:12.5px">cette semaine</div></div>
         <div class="card"><div style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600">Réservations</div><div class="disp" id="rs_count" style="font-size:36px;font-weight:600;margin-top:8px">—</div><div style="color:var(--muted);font-size:12.5px">cette semaine</div></div>
@@ -3210,6 +3211,7 @@ window.loadResa=async function(){
   renderResaGrid(start,rows);
   if(window._renderResaLegend)try{window._renderResaLegend(rows);}catch(e){}
   if(window._renderTeamWeek)try{window._renderTeamWeek(start,end);}catch(e){}
+  if(window.loadBkReq)try{window.loadBkReq();}catch(e){}
   var covers=0,online=0,arrived=0,late=0,noshow=0;rows.forEach(function(x){if(x.status!=='cancelled'){covers+=(+x.covers||0);if((x.source||'').toLowerCase().indexOf('site')>=0)online++;}if(x.status==='arrived')arrived++;else if(x.status==='no_show')noshow++;else if(_resaLate(x))late++;});
   var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=v;};
   set('rs_covers',covers);set('rs_count',rows.length);set('rs_online',online);
@@ -3811,7 +3813,7 @@ window.openNewResa=async function(){
   if(_isBeauty()){var _w=(window.__resaCfg&&window.__resaCfg.windows)||{};var _k=['sun','mon','tue','wed','thu','fri','sat'][t.getDay()];var _w0=(_w[_k]||[])[0];var _sm=_w0?_hm(_w0.start):null;t.setHours(_sm!=null?Math.floor(_sm/60):10,_sm!=null?(_sm%60):0,0,0);}
   var _pd=function(n){return ('0'+n).slice(-2);};
   var f=document.getElementById('nr_dt');if(f)f.value=t.getFullYear()+'-'+_pd(t.getMonth()+1)+'-'+_pd(t.getDate())+'T'+_pd(t.getHours())+':'+_pd(t.getMinutes());
-  window.__nrForce=false;
+  window.__nrForce=false;window.__bkReqPending=null;
   ['nr_name','nr_phone','nr_email','nr_allergens','nr_notes'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});
   document.getElementById('nr_adults').value=2;document.getElementById('nr_children').value=0;document.getElementById('nr_res').textContent='';
   var _ac=document.getElementById('nr_ac');if(_ac){_ac.style.display='none';_ac.innerHTML='';}
@@ -4075,6 +4077,7 @@ async function resaCreateBeauty(){
     res.style.color='var(--vert)';res.textContent=(editId?'✓ Rendez-vous modifié':'✓ Rendez-vous enregistré')+(email&&wantMail&&wantMail.checked?' · email envoyé':'')+' !';
     window.__editResaId=null;
     var newId=editId||(r&&r.data&&r.data[0]&&r.data[0].id)||null;var hasBk=(window.__nrSel||[]).some(function(it){return it.bespoke;});
+    if(window.__bkReqPending&&!editId&&newId){try{await sb.from('bespoke_requests').update({status:'booked',resa_id:newId,updated_at:new Date().toISOString()}).eq('id',window.__bkReqPending);}catch(e){}var _q=(window.__bkReq||[]).filter(function(y){return y.id===window.__bkReqPending;})[0];if(_q)_q.status='booked';window.__bkReqPending=null;_bkReqRender();}
     setTimeout(function(){document.getElementById('newResaModal').style.display='none';},900);
     await loadResa();
     if(hasBk&&newId&&window.bespokeOpen){if(!(__resaCache||[]).some(function(z){return z.id===newId;}))__resaCache.push(Object.assign({id:newId},payload));__resaId=newId;setTimeout(function(){bespokeOpen();},950);}
@@ -4681,6 +4684,28 @@ window._catColorOf=function(service){
   if(!window.__catMap||window.__catMapSrc!==carte){var m={},order={},n=0;carte.forEach(function(d){var ck=_normKey(d.menu);if(!ck)return;if(order[ck]==null){order[ck]=n++;}var nk=_normKey(d.name),cur=m[nk],cat=_cleanStr(d.menu);if(cur===undefined)m[nk]={cat:cat,col:HP_COLORS[order[ck]%HP_COLORS.length]};else if(cur&&_normKey(cur.cat)!==ck)m[nk]=0; /* même nom dans 2 catégories → pas de couleur */});window.__catMap=m;window.__catMapSrc=carte;}
   var first=String(service).split(' + ')[0];return window.__catMap[_normKey(first)]||null;
 };
+/* Demandes sur mesure (formulaire du site : Bespoke / Corporate / Groupe / Getaway) */
+window.__bkReq=[];
+window.loadBkReq=async function(){var box=document.getElementById('bkReqBox');if(!box||!_isBeauty()||typeof sb==='undefined'||!window.currentBlog){if(box)box.style.display='none';return;}
+  var r;try{r=await sb.from('bespoke_requests').select('*').eq('blog_id',window.currentBlog).neq('status','closed').order('created_at',{ascending:false}).limit(50);}catch(e){r=null;}
+  if(!r||r.error){box.style.display='none';return;}window.__bkReq=r.data||[];_bkReqRender();};
+function _bkReqRender(){var box=document.getElementById('bkReqBox');if(!box)return;var L=window.__bkReq||[];var open=L.filter(function(x){return x.status==='new';}).length;
+  if(!L.length){box.style.display='none';return;}box.style.display='';
+  var LBL={solo:'Bespoke Solo',couple:'Bespoke Couple',celebration:'Célébration privée',corporate:'Corporate',getaway:'Geneva Luxury Getaway',group:'Groupe',other:'Sur mesure'};
+  var f=function(iso){return new Date(iso).toLocaleDateString((window.__loc||'fr-FR'),{day:'numeric',month:'short'});};
+  var showAll=!!window.__bkReqAll;var list=showAll?L:L.filter(function(x){return x.status==='new';});
+  box.innerHTML='<div class="card" style="padding:16px 18px"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px"><div style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600">✨ Demandes sur mesure'+(open?' · <b style="color:var(--gold)">'+open+' nouvelle'+(open>1?'s':'')+'</b>':'')+'</div><a href="#" style="font-size:12px;color:var(--muted)" onclick="window.__bkReqAll=!window.__bkReqAll;_bkReqRender();return false">'+(showAll?'Nouvelles seulement':'Voir aussi les demandes traitées ('+(L.length-open)+')')+'</a></div>'
+    +(list.length?list.map(function(x){var meta=[LBL[x.type]||x.type,x.wanted_date,x.people?x.people+' pers.':'',x.budget?'budget '+x.budget:'',x.occasion].filter(Boolean).join(' · ');
+      var tel=(x.phone||'').replace(/[^+\d]/g,'');
+      return '<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-size:13.5px'+(x.status!=='new'?';opacity:.6':'')+'"><div style="min-width:0"><b>'+_esc(x.name||'')+'</b> <span style="color:var(--muted);font-size:12px">'+f(x.created_at)+(x.status!=='new'?' · '+_esc(x.status==='booked'?'RDV créé':x.status==='contacted'?'contactée':x.status):'')+'</span><div style="color:var(--muted);font-size:12.5px">'+_esc(meta)+'</div>'+(x.wishes?'<div style="font-size:12.5px;margin-top:3px">« '+_esc(x.wishes)+' »</div>':'')+'<div style="font-size:12.5px;margin-top:3px">'+(x.phone?'<a href="tel:'+_esc(tel)+'">'+_esc(x.phone)+'</a>':'')+(x.phone&&x.email?' · ':'')+(x.email?'<a href="mailto:'+_esc(x.email)+'">'+_esc(x.email)+'</a>':'')+(tel?' · <a href="https://wa.me/'+_esc(tel.replace(/^\+/,''))+'" target="_blank" rel="noopener">WhatsApp</a>':'')+'</div></div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto">'+(x.status==='new'?'<button class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="bkReqStatus(\''+_esc(x.id)+'\',\'contacted\')">Contactée</button>':'')+'<button class="btn gold sm" style="font-size:12px;padding:6px 10px" onclick="bkReqToRdv(\''+_esc(x.id)+'\')">+ RDV</button><button class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="bkReqStatus(\''+_esc(x.id)+'\',\'closed\')" title="Archiver">✕</button></div></div>';}).join(''):'<div style="font-size:12.5px;color:var(--muted)">Aucune nouvelle demande.</div>')+'</div>';}
+window.bkReqStatus=async function(id,st){var u=await sb.from('bespoke_requests').update({status:st,updated_at:new Date().toISOString()}).eq('id',id);if(u&&u.error){alert('Impossible : '+(u.error.message||''));return;}var x=(window.__bkReq||[]).filter(function(y){return y.id===id;})[0];if(x)x.status=st;_bkReqRender();};
+window.bkReqToRdv=async function(id){var x=(window.__bkReq||[]).filter(function(y){return y.id===id;})[0];if(!x)return;await openNewResa();
+  var set=function(i,v){var e=document.getElementById(i);if(e)e.value=v||'';};set('nr_name',x.name);set('nr_phone',x.phone);set('nr_email',x.email);set('nr_src','site');
+  set('nr_notes',['Demande sur mesure',x.occasion,x.people?x.people+' pers.':'',x.budget?'budget '+x.budget:'',x.wishes].filter(Boolean).join(' · ').slice(0,400));
+  if(x.wanted_date&&/^\d{4}-\d{2}-\d{2}$/.test(x.wanted_date)){var dt=document.getElementById('nr_dt');if(dt)dt.value=x.wanted_date+'T'+(dt.value||'').slice(11,16);}
+  if(x.type==='getaway'){var g=(window.__nrItems||[]).filter(function(it){return /Getaway/i.test(it.name);})[0];if(g){_nrPickerPick(g.i);}}
+  window.__bkReqPending=id;};
 /* Équipe cette semaine : absences (congé, formation…) des praticiennes sur la semaine affichée */
 window._renderTeamWeek=function(start,end){
   var grid=document.getElementById('rs_grid');if(!grid)return;var box=document.getElementById('rs_team');
