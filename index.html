@@ -3209,6 +3209,7 @@ window.loadResa=async function(){
   if(_isBeauty()&&window._clCheck){window._clCheck(rows,!window.__clInit);window.__clInit=true;}
   renderResaGrid(start,rows);
   if(window._renderResaLegend)try{window._renderResaLegend(rows);}catch(e){}
+  if(window._renderTeamWeek)try{window._renderTeamWeek(start,end);}catch(e){}
   var covers=0,online=0,arrived=0,late=0,noshow=0;rows.forEach(function(x){if(x.status!=='cancelled'){covers+=(+x.covers||0);if((x.source||'').toLowerCase().indexOf('site')>=0)online++;}if(x.status==='arrived')arrived++;else if(x.status==='no_show')noshow++;else if(_resaLate(x))late++;});
   var set=function(id,v){var e=document.getElementById(id);if(e)e.textContent=v;};
   set('rs_covers',covers);set('rs_count',rows.length);set('rs_online',online);
@@ -3877,8 +3878,9 @@ async function findFreeTable(tables,startISO,endISO,excludeId){
   }
   return null;
 }
+function _staffAbsent(s,startISO,endISO){var S=Date.parse(startISO),E=Date.parse(endISO);return (s.absences||[]).some(function(a){return a&&Date.parse(a.from)<E&&Date.parse(a.to)>S;});}
 async function findFreeStaff(cands,startISO,endISO,excludeId){
-  for(var i=0;i<cands.length;i++){var s=cands[i];
+  for(var i=0;i<cands.length;i++){var s=cands[i];if(_staffAbsent(s,startISO,endISO))continue;
     try{var q=sb.from('reservations').select('id').or('staff_id.eq.'+s.id+',staff2_id.eq.'+s.id).neq('status','cancelled').lt('date_time',endISO).gt('end_time',startISO);
       if(excludeId)q=q.neq('id',excludeId);
       var r=await q.limit(1);
@@ -4137,7 +4139,7 @@ async function loadResaCfg(){
   if(typeof sb==='undefined'||!sb||!window.currentBlog)return;
   try{var c=await sb.from('resa_config').select('data').eq('blog_id',window.currentBlog).maybeSingle();if(c&&c.data&&c.data.data)window.__resaCfg=Object.assign({turn:90,step:30,windows:{}},c.data.data);}catch(e){}
   try{var t=await sb.from('resa_tables').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaTables=((t&&t.data)||[]).map(function(x){return {id:x.id,name:x.name,seats:x.seats,active:x.active};});}catch(e){}
-  if(_isBeauty()){try{var s=await sb.from('resa_staff').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaStaff=((s&&s.data)||[]).map(function(x){return {id:x.id,name:x.name,active:x.active};});}catch(e){}}
+  if(_isBeauty()){try{var s=await sb.from('resa_staff').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaStaff=((s&&s.data)||[]).map(function(x){return {id:x.id,name:x.name,active:x.active,token:x.token||'',absences:Array.isArray(x.absences)?x.absences:[]};});}catch(e){}}
 }
 window.openResaConfig=async function(){
   await loadResaCfg();
@@ -4174,7 +4176,9 @@ function renderCfTables(){
   var box=document.getElementById('cf_tables');var html='';var beauty=_isBeauty();
   _cfList().forEach(function(t,i){if(t._del)return;
     if(beauty){
-      html+='<div class="cf-tr"><input placeholder="Prénom (Sonia, Léa…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>';
+      var _na=(t.absences||[]).filter(function(a){return a&&Date.parse(a.to)>Date.now();}).length;
+      html+='<div class="cf-tr"><input placeholder="Prénom (Sonia, Léa…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>'
+        +(t.id?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px 2px"><button type="button" class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="cfStaffLink('+i+')">🔗 '+(t.token?'Lien perso':'Créer son lien perso')+'</button><button type="button" class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="cfStaffAbs('+i+')">🏖 Absences'+(_na?' · '+_na:'')+'</button></div><div id="cf_stx_'+i+'"></div>':'');
     }else{
       html+='<div class="cf-tr"><input placeholder="Nom (T1, Terrasse…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><input type="number" min="1" style="max-width:92px" placeholder="Pers." value="'+(t.seats||'')+'" oninput="cfEditTable('+i+',\'seats\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>';
     }
@@ -4182,6 +4186,27 @@ function renderCfTables(){
   box.innerHTML=html||'<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">'+(beauty?'Aucun·e praticien·ne.':'Aucune table.')+'</div>';
 }
 window.cfEditTable=function(i,k,v){var t=_cfList()[i];if(!t)return;t[k]=(k==='seats')?(parseInt(v,10)||0):v;};
+/* Gestion d'équipe : lien personnel (la praticienne gère ses RDV et ses absences) + absences saisies par la responsable */
+function _staffUrl(t){return location.origin+'/equipe.html?b='+encodeURIComponent(window.currentBlog||'')+'&st='+encodeURIComponent(t.token||'');}
+window.cfStaffLink=async function(i){var t=window.__resaStaff[i];if(!t||!t.id)return;var box=document.getElementById('cf_stx_'+i);if(!box)return;
+  if(!t.token){var a=new Uint8Array(18);crypto.getRandomValues(a);var tok=Array.prototype.map.call(a,function(b){return ('0'+b.toString(16)).slice(-2);}).join('');
+    var u=await sb.from('resa_staff').update({token:tok}).eq('id',t.id);if(u&&u.error){box.innerHTML='<div style="font-size:12px;color:var(--rouge)">Impossible : '+_esc(u.error.message||'')+'</div>';return;}t.token=tok;renderCfTables();box=document.getElementById('cf_stx_'+i);}
+  box.innerHTML='<div class="nr-tag" style="margin:0 0 12px"><div style="font-size:12px;margin-bottom:6px">Lien personnel de <b>'+_esc(t.name)+'</b> : elle voit la journée de l\'équipe, ajoute ses rendez-vous à son nom et déclare ses absences (tu es prévenue par e-mail). Sans mot de passe : à envoyer en privé.</div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input readonly value="'+_esc(_staffUrl(t))+'" style="flex:1;min-width:200px;font-size:12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted)" onclick="this.select()"><button type="button" class="btn ghost sm" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+_esc(_staffUrl(t))+'\');this.textContent=\'✓ Copié\'">Copier</button><a class="btn ghost sm" target="_blank" rel="noopener" href="'+_esc(_staffUrl(t))+'" style="text-decoration:none">Ouvrir</a><button type="button" class="btn ghost sm" onclick="cfStaffLinkReset('+i+')" title="L\'ancien lien ne fonctionnera plus">Régénérer</button><button type="button" class="btn ghost sm" onclick="document.getElementById(\'cf_stx_'+i+'\').innerHTML=\'\'">Fermer</button></div></div>';};
+window.cfStaffLinkReset=async function(i){var t=window.__resaStaff[i];if(!t||!confirm('Générer un nouveau lien pour '+t.name+' ? L\'ancien ne fonctionnera plus.'))return;t.token='';cfStaffLink(i);};
+window.cfStaffAbs=function(i){var t=window.__resaStaff[i];if(!t||!t.id)return;var box=document.getElementById('cf_stx_'+i);if(!box)return;
+  var abs=(t.absences||[]).filter(function(a){return a&&Date.parse(a.to)>Date.now()-86400000;}).sort(function(a,b){return Date.parse(a.from)-Date.parse(b.from);});
+  var f=function(iso){return new Date(iso).toLocaleString((window.__loc||'fr-FR'),{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});};
+  var pad=function(n){return ('0'+n).slice(-2);},lv=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());};var d1=new Date();d1.setMinutes(0,0,0);var d2=new Date(d1.getTime()+86400000);
+  box.innerHTML='<div class="nr-tag" style="margin:0 0 12px"><div style="font-size:12px;margin-bottom:8px"><b>Absences de '+_esc(t.name)+'</b> — pendant ces plages, elle n\'est pas proposée en ligne ni dans « + Nouveau rendez-vous ».</div>'
+    +(abs.length?abs.map(function(a){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)"><span><b>'+_esc(a.reason||'absence')+'</b> · '+f(a.from)+' → '+f(a.to)+(a.by==='staff'?' <span style="color:var(--muted)">(déclarée par elle)</span>':'')+'</span><span style="cursor:pointer;color:var(--rouge)" onclick="cfStaffAbsDel('+i+',\''+_esc(a.id)+'\')">✕</span></div>';}).join(''):'<div style="font-size:12px;color:var(--muted)">Aucune absence à venir.</div>')
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin-top:10px"><div class="field" style="margin:0;flex:1;min-width:150px"><label>Du</label><input type="datetime-local" id="cf_abf_'+i+'" value="'+lv(d1)+'"></div><div class="field" style="margin:0;flex:1;min-width:150px"><label>Au</label><input type="datetime-local" id="cf_abt_'+i+'" value="'+lv(d2)+'"></div><div class="field" style="margin:0;width:130px"><label>Motif</label><select id="cf_abr_'+i+'"><option>Congé</option><option>Formation</option><option>Pause</option><option>Maladie</option><option>Autre</option></select></div><button type="button" class="btn gold sm" onclick="cfStaffAbsAdd('+i+')">Ajouter</button><button type="button" class="btn ghost sm" onclick="document.getElementById(\'cf_stx_'+i+'\').innerHTML=\'\'">Fermer</button></div><div id="cf_abres_'+i+'" style="font-size:12px;margin-top:6px"></div></div>';};
+async function _staffAbsSave(i,list){var t=window.__resaStaff[i];var u=await sb.from('resa_staff').update({absences:list}).eq('id',t.id);if(u&&u.error){var r=document.getElementById('cf_abres_'+i);if(r){r.style.color='var(--rouge)';r.textContent='Impossible : '+(u.error.message||'');}return false;}t.absences=list;return true;}
+window.cfStaffAbsAdd=async function(i){var t=window.__resaStaff[i];var f=document.getElementById('cf_abf_'+i).value,to=document.getElementById('cf_abt_'+i).value,rs=document.getElementById('cf_abres_'+i);
+  if(!f||!to||new Date(to)<=new Date(f)){rs.style.color='var(--rouge)';rs.textContent='Dates invalides.';return;}
+  var a={id:'a'+Date.now().toString(36),from:new Date(f).toISOString(),to:new Date(to).toISOString(),reason:document.getElementById('cf_abr_'+i).value,by:'owner',at:new Date().toISOString()};
+  if(await _staffAbsSave(i,(t.absences||[]).concat([a]))){renderCfTables();cfStaffAbs(i);if(window.loadResa)loadResa();}};
+window.cfStaffAbsDel=async function(i,id){var t=window.__resaStaff[i];if(await _staffAbsSave(i,(t.absences||[]).filter(function(a){return a.id!==id;}))){renderCfTables();cfStaffAbs(i);if(window.loadResa)loadResa();}};
 window.cfDelTable=function(i){var t=_cfList()[i];if(!t)return;t._del=true;renderCfTables();};
 window.cfAddTable=function(){if(_isBeauty())window.__resaStaff.push({name:'',_new:true});else window.__resaTables.push({name:'',seats:2,_new:true});renderCfTables();};
 function renderCfHours(){
@@ -4655,6 +4680,19 @@ window._catColorOf=function(service){
   var carte=(window.__site&&__site.carte)||[];if(!carte.length||!service)return null;
   if(!window.__catMap||window.__catMapSrc!==carte){var m={},order={},n=0;carte.forEach(function(d){var ck=_normKey(d.menu);if(!ck)return;if(order[ck]==null){order[ck]=n++;}var nk=_normKey(d.name),cur=m[nk],cat=_cleanStr(d.menu);if(cur===undefined)m[nk]={cat:cat,col:HP_COLORS[order[ck]%HP_COLORS.length]};else if(cur&&_normKey(cur.cat)!==ck)m[nk]=0; /* même nom dans 2 catégories → pas de couleur */});window.__catMap=m;window.__catMapSrc=carte;}
   var first=String(service).split(' + ')[0];return window.__catMap[_normKey(first)]||null;
+};
+/* Équipe cette semaine : absences (congé, formation…) des praticiennes sur la semaine affichée */
+window._renderTeamWeek=function(start,end){
+  var grid=document.getElementById('rs_grid');if(!grid)return;var box=document.getElementById('rs_team');
+  if(!_isBeauty()||!(window.__resaStaff||[]).length){if(box)box.remove();return;}
+  if(!box){box=document.createElement('div');box.id='rs_team';box.style.cssText='display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 12px;font-size:12.5px';grid.parentNode.insertBefore(box,grid);}
+  var S=start.getTime(),E=end.getTime(),f=function(iso){return new Date(iso).toLocaleString((window.__loc||'fr-FR'),{weekday:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});};
+  var h='<span style="font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-right:4px">Équipe</span>';
+  (window.__resaStaff||[]).filter(function(s){return s.active!==false&&!s._del;}).forEach(function(s){
+    var ab=(s.absences||[]).filter(function(a){return a&&Date.parse(a.from)<E&&Date.parse(a.to)>S;});
+    h+=ab.length?ab.map(function(a){return '<span style="background:#FFF3E2;color:#C98A2E;border:1px solid #F6DFB8;border-radius:100px;padding:4px 10px;font-weight:600">'+_esc(s.name)+' · '+_esc(a.reason||'absence')+' · '+f(a.from)+' → '+f(a.to)+'</span>';}).join('')
+      :'<span style="background:var(--surface);border:1px solid var(--line);border-radius:100px;padding:4px 10px;color:var(--muted)">'+_esc(s.name)+' ✓</span>';});
+  box.innerHTML=h;
 };
 window._renderResaLegend=function(rows){
   var grid=document.getElementById('rs_grid');if(!grid)return;var lg=document.getElementById('rs_legend');
