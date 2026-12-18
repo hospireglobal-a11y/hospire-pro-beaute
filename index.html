@@ -2684,6 +2684,15 @@ window.delPost=async function(id){if(!id)return;if(!confirm('Supprimer ce post ?
 (async function(){ if(!sb) return; try{ var s=await sb.auth.getSession(); if(s.data&&s.data.session){ var user=s.data.session.user; try{ var rs=await sb.auth.refreshSession(); if(rs&&rs.data&&rs.data.user)user=rs.data.user; }catch(e){} enterApp(user); } }catch(e){} })();
 /* PWA : service worker (app installable) */
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}
+/* Nouvelle version déployée → bandeau « Recharger » (vérifie l'ETag de index.html au retour sur l'onglet et toutes les 10 min) */
+(function(){var tag=null,shown=false;
+  function head(){return fetch('/index.html',{method:'HEAD',cache:'no-store'}).then(function(r){return r.headers.get('etag')||r.headers.get('last-modified')||'';}).catch(function(){return null;});}
+  function show(){if(shown)return;shown=true;var b=document.createElement('div');b.id='updBar';b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20000;background:var(--espresso,#211B14);color:#fff;padding:12px 16px;border-radius:14px;font-size:13.5px;box-shadow:0 12px 32px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center;max-width:92vw';
+    b.innerHTML='<span>Nouvelle version de l\'app disponible.</span><button onclick="location.reload()" style="border:0;background:var(--gold,#C4A265);color:#1A1510;font-weight:700;padding:8px 14px;border-radius:100px;cursor:pointer">Recharger</button>';document.body.appendChild(b);}
+  function check(){head().then(function(t){if(t==null)return;if(tag===null){tag=t;return;}if(t!==tag)show();});}
+  window.addEventListener('load',function(){setTimeout(check,3000);setInterval(check,10*60000);});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&tag!==null)check();});
+})();
 /* ---- Rapport PDF mensuel ---- */
 /* ---- Bilan 360 : réputation + autres réseaux + réservations (données réelles, rien d'inventé) ---- */
 function _isBeautyMode(){return document.body.classList.contains('beauty');}
