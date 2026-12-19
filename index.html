@@ -1292,7 +1292,7 @@
   <div class="field"><label>Date et heure</label><input type="datetime-local" id="nr_dt"></div>
   <div class="field" id="nrf_presta" style="display:none"><label>Prestation(s)</label><div id="nr_prestaList"></div><button type="button" id="nr_addPresta" class="btn ghost" style="width:100%;margin-top:2px;font-size:13px;padding:9px" onclick="_nrPickerToggle()">+ Ajouter une prestation</button><div id="nr_picker" class="nrp" style="display:none"></div><div id="nr_prestaTotal" style="margin-top:6px;font-size:12.5px;color:var(--gold);font-weight:600"></div></div>
   <div class="field" id="nrf_staff" style="display:none"><label>Avec qui ?</label><select id="nr_staff"></select></div>
-  <div class="field" id="nrf_staff2" style="display:none"><label>Et avec qui ? (2ᵉ praticienne, soin en duo)</label><select id="nr_staff2"></select></div>
+  <div class="field" id="nrf_staff2" style="display:none"><label>2ᵉ praticienne (optionnel)</label><select id="nr_staff2"></select></div>
   <div id="nr_hint" class="nr-tag" style="display:none"></div>
   <div style="display:flex;gap:12px">
     <div class="field" id="nrf_adults" style="flex:1"><label>Adultes</label><input type="number" id="nr_adults" min="1" value="2"></div>
@@ -3826,9 +3826,9 @@ window.openNewResa=async function(){
     _nrPickerIndex(carte);
     _nrSetSel([]);
     _nrPickerToggle(true);
-    var ss=document.getElementById('nr_staff'),ss2=document.getElementById('nr_staff2');ss.innerHTML='<option value="">Sans préférence</option>';ss2.innerHTML='<option value="">Sans préférence</option>';
+    var ss=document.getElementById('nr_staff'),ss2=document.getElementById('nr_staff2');ss.innerHTML='<option value="">Sans préférence</option>';ss2.innerHTML='<option value="">Aucune · une seule praticienne</option><option value="auto">Une 2ᵉ, sans préférence</option>';
     (window.__resaStaff||[]).forEach(function(s){var o=document.createElement('option');o.value=s.id;o.textContent=s.name;ss.appendChild(o);ss2.appendChild(o.cloneNode(true));});
-    window.__nrBespokeState=null;var wm0=document.getElementById('nr_sendmail');if(wm0)wm0.checked=true;_nrStaffUi();
+    window.__nrBespokeState=null;window.__nrDuoState=null;ss2.value='';var wm0=document.getElementById('nr_sendmail');if(wm0)wm0.checked=true;_nrStaffUi();
     document.getElementById('nrf_presta').style.display=(window.__nrItems||[]).length?'':'none';
     document.getElementById('nrf_staff').style.display=((window.__resaStaff||[]).length>1)?'':'none';
     document.getElementById('nrf_adults').style.display='none';
@@ -3857,7 +3857,7 @@ window.resaEdit=async function(){
     _nrSetSel(parts.map(function(nm){var k=_normKey(nm);return (window.__nrItems||[]).filter(function(it){return _normKey(it.name)===k;})[0]||{name:nm,dur:0,price:'',g:null};}));
     _nrPickerToggle(false);
     var ss=document.getElementById('nr_staff');if(ss)ss.value=(x.staff_id!=null?String(x.staff_id):'');
-    var ss2=document.getElementById('nr_staff2');if(ss2)ss2.value=(x.staff2_id!=null?String(x.staff2_id):'');window.__nrBespokeState=null;window.__nrForce=false;_nrStaffUi();
+    var ss2=document.getElementById('nr_staff2');if(ss2)ss2.value=(x.staff2_id!=null?String(x.staff2_id):'');window.__nrBespokeState=null;window.__nrDuoState=(x.staff2_id!=null);window.__nrForce=false;_nrStaffUi();
     var sl=document.querySelector('#nrf_staff label');if(sl)sl.innerHTML=x.staff_pending?'Avec qui ? <b style="color:var(--rouge,#C9564F)">— à attribuer</b>':'Avec qui ?';
   }else{
     set('nr_allergens',x.allergens);
@@ -3984,11 +3984,12 @@ function _nrRecomputePresta(){var r=_nrReadPresta();var t=document.getElementByI
 /* Selon les prestations choisies : 2ᵉ praticienne (duo), conseil « Sur mesure » */
 function _nrStaffUi(){
   var sel=window.__nrSel||[];var svc=sel.map(function(it){return it.name;}).join(' + ');var ru=_carteRulesFor(svc);
-  var f2=document.getElementById('nrf_staff2');if(f2)f2.style.display=(ru.active&&ru.nstaff>1&&(window.__resaStaff||[]).length>1)?'':'none';
+  var f2=document.getElementById('nrf_staff2'),s2=document.getElementById('nr_staff2');if(f2)f2.style.display=((window.__resaStaff||[]).length>1&&!(ru.active&&ru.noStaff))?'':'none';
+  var duo=!!(ru.active&&ru.nstaff>1);if(s2&&window.__nrDuoState!==duo){window.__nrDuoState=duo;if(duo&&!s2.value)s2.value='auto';else if(!duo&&s2.value==='auto')s2.value='';}
   var f1=document.getElementById('nrf_staff');if(f1&&(window.__resaStaff||[]).length>1)f1.style.display=(ru.active&&ru.noStaff)?'none':'';
   var hint=document.getElementById('nr_hint');if(!hint)return;var bk=sel.some(function(it){return it.bespoke;});var msg='';
   if(bk)msg='✨ Expérience sur mesure : après l\'enregistrement, le dossier « Sur mesure » s\'ouvre pour l\'hôtel, la limousine, le dîner, l\'acompte et la confirmation personnalisée (c\'est elle qui part à la cliente).';
-  else if(ru.active&&ru.nstaff>1)msg='Soin en duo : deux praticiennes sont réservées en même temps. Laisse « Sans préférence » pour que l\'app choisisse les praticiennes libres.';
+  else if(duo)msg='Soin prévu en duo : une 2ᵉ praticienne est ajoutée par défaut. Choisis « Aucune » pour le faire avec une seule praticienne.';
   hint.textContent=msg;hint.style.display=msg?'':'none';
   if(window.__nrBespokeState!==bk){window.__nrBespokeState=bk;var wm=document.getElementById('nr_sendmail');if(wm&&!window.__editResaId)wm.checked=!bk;}
 }
@@ -4038,7 +4039,8 @@ async function resaCreateBeauty(){
   var _ru=_carteRulesFor(service);
   if(_ru.active&&_ru.staff&&!staffId){var _el=cands.filter(function(s){return _ru.staff.indexOf(String(s.id))>=0;});if(_el.length)cands=_el;}
   var elig2=allStaff;if(_ru.active&&_ru.staff){var _e2=allStaff.filter(function(s){return _ru.staff.indexOf(String(s.id))>=0;});if(_e2.length)elig2=_e2;}
-  if(_ru.active&&_ru.nstaff>1&&staff2Id&&staffId&&String(staff2Id)===String(staffId)){res.style.color='var(--rouge)';res.textContent='Choisis deux praticiennes différentes pour ce soin en duo.';return;}
+  var want2=(staff2Id==='auto')?'auto':(staff2Id?'pick':'none');
+  if(want2==='pick'&&staffId&&String(staff2Id)===String(staffId)){res.style.color='var(--rouge)';res.textContent='Choisis deux praticiennes différentes.';return;}
   if(_ru.active&&_ru.room){var _rr=((window.__resaCfg&&window.__resaCfg.rooms)||[]).filter(function(r){return r.id===_ru.room;})[0];var _cap=_rr?Math.max(1,parseInt(_rr.cap,10)||1):1;
     var _used=await _roomUsed(_ru.room,startISO,endISO,editId);
     if(_used+_ru.seats>_cap){res.style.color='var(--rouge)';res.textContent='« '+(_rr?_rr.name:'Salle')+' » est complète à cette heure ('+_used+'/'+_cap+').';return;}}
@@ -4052,15 +4054,15 @@ async function resaCreateBeauty(){
   else{
     if(!freeId)freeId=await findFreeStaff(cands,startISO,endISO,editId);
     if(!freeId){res.style.color='var(--rouge)';res.textContent='Complet à cette heure pour cette prestation.';return;}
-    if(_ru.active&&_ru.nstaff>1){
-      var c2=elig2.filter(function(s){return String(s.id)!==String(freeId);});if(staff2Id)c2=c2.filter(function(s){return String(s.id)===String(staff2Id);});
-      if(prev&&prev.staff2_id&&(!staff2Id||String(staff2Id)===String(prev.staff2_id))&&String(prev.staff2_id)!==String(freeId)){var k2=await findFreeStaff(elig2.filter(function(s){return String(s.id)===String(prev.staff2_id);}),startISO,endISO,editId);if(k2)free2=k2;}
+    if(want2!=='none'){
+      var c2=elig2.filter(function(s){return String(s.id)!==String(freeId);});if(want2==='pick')c2=c2.filter(function(s){return String(s.id)===String(staff2Id);});
+      if(want2==='auto'&&prev&&prev.staff2_id&&String(prev.staff2_id)!==String(freeId)){var k2=await findFreeStaff(elig2.filter(function(s){return String(s.id)===String(prev.staff2_id);}),startISO,endISO,editId);if(k2)free2=k2;}
       if(!free2)free2=await findFreeStaff(c2,startISO,endISO,editId);
-      if(!free2){var fl=await _freeStaffList(elig2,startISO,endISO,editId);res.style.color='var(--rouge)';
-        res.textContent=(staff2Id?_staffName(staff2Id)+' n\'est pas libre à cette heure. ':'Il faut 2 praticiennes libres à cette heure pour ce soin en duo. ')+(fl.length?'Libre(s) : '+fl.map(function(s){return s.name;}).join(', ')+'.':'Aucune praticienne autorisée n\'est libre.');return;}}
+      if(!free2){var fl=await _freeStaffList(elig2.filter(function(s){return String(s.id)!==String(freeId);}),startISO,endISO,editId);res.style.color='var(--rouge)';
+        res.textContent=(want2==='pick'?_staffName(staff2Id)+' n\'est pas libre à cette heure. ':'Aucune 2ᵉ praticienne libre à cette heure. ')+(fl.length?'Libre(s) : '+fl.map(function(s){return s.name;}).join(', ')+'.':'')+' Choisis « Aucune » pour enregistrer avec une seule praticienne.';return;}}
   }
   var payload={blog_id:window.currentBlog,name:name,phone:phone,email:email,contact:(phone||email),adults:1,children:0,covers:1,date_time:startISO,end_time:endISO,source:src,notes:notes,status:(prev?prev.status:'confirmed'),consent:true,staff_id:freeId,service:service,service_dur:dur};
-  if(_ru.active){payload.staff2_id=free2||null;payload.room_id=_ru.room||null;payload.room_seats=_ru.room?_ru.seats:null;}
+  payload.staff2_id=free2||null;if(_ru.active){payload.room_id=_ru.room||null;payload.room_seats=_ru.room?_ru.seats:null;}
   // Attribution par la responsable : choisir une praticienne dans « Avec qui ? » lève le drapeau « à attribuer » ; un RDV créé ici n'est jamais en attente.
   if(prev&&prev.staff_pending)payload.staff_pending=!(staffId&&freeId);else if(!prev)payload.staff_pending=false;
   try{
