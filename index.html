@@ -1832,7 +1832,8 @@ window.packAddFrom=function(name){if(!name)return;var d=((window.__site&&__site.
   var pr=parseInt(String(d.price||'').replace(/[^0-9]/g,''),10)||0;window.__cfPacks.push({id:'pk'+Date.now().toString(36),name:name+' · 1 séance',sessions:1,price:pr,months:3,items:[name],off:false});_packsRender();
   var r=document.getElementById('cf_payRes');if(r){r.style.color='var(--muted)';r.textContent='Pack créé (1 séance, 3 mois, '+pr+' CHF) — ajuste puis Enregistrer.';}};
 window.packSellUi=function(){var box=document.getElementById('cf_packSell');if(!box)return;if(box.style.display!=='none'){box.style.display='none';return;}
-  var P=(window.__cfPacks||[]).filter(function(p){return p&&p.name;});if(!P.length){alert('Crée d\'abord un pack (puis Enregistrer).');return;}
+  if(!window.__cfPacks&&window.__resaCfg&&Array.isArray(window.__resaCfg.packs))window.__cfPacks=JSON.parse(JSON.stringify(window.__resaCfg.packs));
+  var P=(window.__cfPacks||[]).filter(function(p){return p&&p.name;});if(!P.length){box.style.display='';box.innerHTML='<div style="font-size:12.5px;color:var(--muted)">Crée d\'abord un pack ci-dessus (puis Enregistrer).</div>';return;}
   box.style.display='';box.innerHTML='<div style="font-size:12.5px;font-weight:600;margin-bottom:6px">Pack vendu au salon</div>'+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">'+
   '<div class="field" style="flex:2;min-width:180px;margin:0"><label>Pack</label><select id="ps_pack" onchange="packSellPick(this.value)">'+P.map(function(p){return '<option value="'+_esc(String(p.id))+'">'+_esc(p.name)+' · '+(parseInt(p.sessions,10)||1)+' séance(s) · '+(parseInt(p.price,10)||0)+' CHF'+(p.off?' (masqué)':'')+'</option>';}).join('')+'</select></div>'+
