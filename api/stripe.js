@@ -638,7 +638,9 @@ module.exports = async function handler(req, res) {
   }
   if (action === "packSell") {
     // pack vendu au salon (encaissé à la caisse) : même code / même e-mail que l'achat en ligne, séances décomptées pareil
-    const pk = (Array.isArray(cfg.packs) ? cfg.packs : []).filter(function (p) { return p && String(p.id) === String(b.packId || ""); })[0];
+    let pk = (Array.isArray(cfg.packs) ? cfg.packs : []).filter(function (p) { return p && String(p.id) === String(b.packId || ""); })[0];
+    // « Autre » : soin, traitement ou produit payé d'avance, hors packs définis (date d'achat + dates d'utilisation gardées dans log)
+    if (!pk && b.custom) { const nm = String(b.custom).trim().slice(0, 80); if (!nm) return json(res, 400, { error: "Indique la désignation" }); pk = { id: "custom", name: nm, sessions: Math.min(50, Math.max(1, parseInt(b.qty, 10) || 1)), price: 0, months: 12, items: [] }; }
     if (!pk) return json(res, 400, { error: "Pack introuvable" });
     const email = String(b.email || "").trim(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "E-mail invalide" });
     const sessions = Math.max(1, parseInt(pk.sessions, 10) || 1), months = Math.min(36, Math.max(1, parseInt(b.months, 10) || parseInt(pk.months, 10) || 12));
