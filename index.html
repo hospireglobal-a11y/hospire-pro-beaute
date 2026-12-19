@@ -4028,10 +4028,7 @@ async function resaCreateBeauty(){
   var endISO=new Date(new Date(startISO).getTime()+dur*60000).toISOString();
   if(!window.__resaStaff||!window.__resaStaff.length){try{await loadResaCfg();}catch(e){}}
   if(!window.__resaCfg||!window.__resaCfg.windows||!Object.keys(window.__resaCfg.windows).length){try{await loadResaCfg();}catch(e){}}
-  if(!window.__nrForce&&!_beautyWithinHours(dt,dur)){res.style.color='var(--rouge)';
-    var _wm=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(dt),_wk=_wm?['sun','mon','tue','wed','thu','fri','sat'][new Date(+_wm[1],+_wm[2]-1,+_wm[3],12).getDay()]:'',_ww=((window.__resaCfg&&window.__resaCfg.windows)||{})[_wk]||[];
-    var _em=_wm?(+_wm[4]*60+ +_wm[5]+dur):0,_et=_pd2(Math.floor(_em/60))+':'+_pd2(_em%60);
-    res.innerHTML=_esc(_ww.length?'Ce jour-là, ouvert '+_ww.map(function(x){return x.start+'–'+x.end;}).join(' et ')+'. Ce rendez-vous ('+hpDur(dur)+') finirait à '+_et+'.':'Jour fermé selon tes horaires.')+' <a href="#" onclick="window.__nrForce=true;resaCreate();return false;" style="color:var(--gold);font-weight:600">Enregistrer quand même</a>';return;}
+  var _hoursOut=!_beautyWithinHours(dt,dur); // planning interne : les horaires publics ne bloquent jamais la gérante
   var allStaff=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});var cands=allStaff;
   if(staffId)cands=cands.filter(function(s){return String(s.id)===String(staffId);});
   if(!cands.length){res.style.color='var(--rouge)';res.textContent='Ajoute au moins un·e praticien·ne dans la configuration.';return;}
@@ -4076,7 +4073,7 @@ async function resaCreateBeauty(){
       var sname=_staffName(freeId);
       fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'notify',beauty:true,id:(editId||(r&&r.data&&r.data[0]&&r.data[0].id)||''),blogId:window.currentBlog,brandName:brand,name:name,email:email,dt:startISO,service:service,staff:sname})}).catch(function(){});
     }
-    res.style.color='var(--vert)';res.textContent=(editId?'✓ Rendez-vous modifié':'✓ Rendez-vous enregistré')+(email&&wantMail&&wantMail.checked?' · email envoyé':'')+' !';
+    res.style.color='var(--vert)';res.textContent=(editId?'✓ Rendez-vous modifié':'✓ Rendez-vous enregistré')+(email&&wantMail&&wantMail.checked?' · email envoyé':'')+' !'+(_hoursOut?' (hors horaires publics — OK en interne)':'');
     window.__editResaId=null;
     var newId=editId||(r&&r.data&&r.data[0]&&r.data[0].id)||null;var hasBk=(window.__nrSel||[]).some(function(it){return it.bespoke;});
     if(window.__bkReqPending&&!editId&&newId){try{await sb.from('bespoke_requests').update({status:'booked',resa_id:newId,updated_at:new Date().toISOString()}).eq('id',window.__bkReqPending);}catch(e){}var _q=(window.__bkReq||[]).filter(function(y){return y.id===window.__bkReqPending;})[0];if(_q)_q.status='booked';window.__bkReqPending=null;_bkReqRender();}
