@@ -636,6 +636,22 @@ module.exports = async function handler(req, res) {
     if (!u) return json(res, 400, { error: "Pack introuvable, épuisé ou expiré" });
     return json(res, 200, Object.assign({ ok: true }, u));
   }
+  if (action === "packSell") {
+    // pack vendu au salon (encaissé à la caisse) : même code / même e-mail que l'achat en ligne, séances décomptées pareil
+    const pk = (Array.isArray(cfg.packs) ? cfg.packs : []).filter(function (p) { return p && String(p.id) === String(b.packId || ""); })[0];
+    if (!pk) return json(res, 400, { error: "Pack introuvable" });
+    const email = String(b.email || "").trim(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "E-mail invalide" });
+    const sessions = Math.max(1, parseInt(pk.sessions, 10) || 1), months = Math.min(36, Math.max(1, parseInt(b.months, 10) || parseInt(pk.months, 10) || 12));
+    const amt = b.amount !== undefined && b.amount !== "" ? Math.round((parseFloat(b.amount) || 0) * 100) : (parseInt(pk.price, 10) || 0) * 100;
+    const lang = b.packLang === "en" || b.packLang === "fr" ? b.packLang : (cfg.lang === "en" ? "en" : "fr");
+    const row = { blog_id: blogId, code: giftCode(), pack_id: String(pk.id), pack_name: pk.name || "Pack", sessions: sessions, left: sessions, amount: amt, currency: "chf", status: "active", buyer_name: String(b.buyer || "").slice(0, 80), buyer_email: email, buyer_phone: String(b.phone || "").slice(0, 40), items: Array.isArray(pk.items) ? pk.items : [], lang: lang, stripe_session: null, stripe_pi: null, expires_at: new Date(Date.now() + months * 30.5 * 86400000).toISOString(), log: [{ at: new Date().toISOString(), ev: "sold", via: String(b.via || "salon").slice(0, 30) }] };
+    let ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
+    if (!ins.ok) { row.code = giftCode(); ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
+    const x = ins.ok && Array.isArray(ins.data) && ins.data[0]; if (!x) return json(res, 500, { error: "Pack non créé" });
+    let mailed = false;
+    if (email) { try { mailed = !!(await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blogId }))); } catch (e) { mailed = false; } }
+    return json(res, 200, { ok: true, pack: x, mailed: mailed });
+  }
   if (action === "packVoid") {
     const r = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&code=eq." + encodeURIComponent(String(b.code || "").toUpperCase()), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "void", updated_at: new Date().toISOString() }) });
     return json(res, 200, { ok: r.ok });
