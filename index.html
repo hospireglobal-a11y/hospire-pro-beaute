@@ -995,6 +995,11 @@
       </div>
       <div id="resaPauseBanner" style="display:none;margin-bottom:16px;padding:12px 16px;border-radius:14px;background:rgba(232,143,168,.12);border:1px solid rgba(232,143,168,.4);color:#b5567f;font-size:13.5px;display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"></div>
       <div id="bkReqBox" style="display:none;margin-bottom:16px"></div>
+      <div id="pwaCard" style="display:none;margin-bottom:16px;border:1px solid var(--line);border-radius:16px;padding:14px 16px;background:#fff;align-items:center;gap:14px">
+        <div style="width:44px;height:44px;border-radius:12px;background:var(--gold-soft,#F3EBDA);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none">⬇︎</div>
+        <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14.5px">Ajouter .HOSPIRE PRO à l'écran</div><div id="pwaCardTxt" style="font-size:12.5px;color:var(--muted);line-height:1.5">Pour l'ouvrir en un geste, comme une application — sur l'ordinateur et le téléphone.</div></div>
+        <button class="btn sm" id="pwaCardBtn" onclick="pwaInstall()">Ajouter</button><button class="btn ghost sm" onclick="pwaDismiss()" title="Plus tard" style="padding:6px 10px">✕</button>
+      </div>
       <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px" class="g4stat">
         <div class="card"><div style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600">Couverts · semaine</div><div class="disp" id="rs_covers" style="font-size:36px;font-weight:600;margin-top:8px">—</div><div style="color:var(--muted);font-size:12.5px">cette semaine</div></div>
         <div class="card"><div style="font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);font-weight:600">Réservations</div><div class="disp" id="rs_count" style="font-size:36px;font-weight:600;margin-top:8px">—</div><div style="color:var(--muted);font-size:12.5px">cette semaine</div></div>
@@ -2731,6 +2736,25 @@ window.delPost=async function(id){if(!id)return;if(!confirm('Supprimer ce post ?
 (async function(){ if(!sb) return; try{ var s=await sb.auth.getSession(); if(s.data&&s.data.session){ var user=s.data.session.user; try{ var rs=await sb.auth.refreshSession(); if(rs&&rs.data&&rs.data.user)user=rs.data.user; }catch(e){} enterApp(user); } }catch(e){} })();
 /* PWA : service worker (app installable) */
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}
+/* PWA : carte « Ajouter à l'écran » (Chrome/Edge/Android : vraie fenêtre d'installation ; iPhone/iPad : mode d'emploi Partager → Sur l'écran d'accueil) */
+(function(){var ev=null;
+  function standalone(){return (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;}
+  function dismissed(){try{var t=+localStorage.getItem('hp_pwa_dismiss')||0;return t&&(Date.now()-t)<14*86400000;}catch(e){return false;}}
+  function card(){return document.getElementById('pwaCard');}
+  function ios(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);}
+  function refresh(){var c=card();if(!c)return;if(standalone()||dismissed()){c.style.display='none';return;}
+    if(ev){c.style.display='flex';return;}
+    if(ios()){c.style.display='flex';var b=document.getElementById('pwaCardBtn');if(b)b.textContent='Comment faire';return;}
+    c.style.display='none';}
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;refresh();});
+  window.addEventListener('appinstalled',function(){ev=null;var c=card();if(c)c.style.display='none';});
+  window.pwaInstall=async function(){var c=card();
+    if(ev){try{ev.prompt();var r=await ev.userChoice;if(r&&r.outcome==='accepted'){c.style.display='none';}}catch(e){}ev=null;if(c&&c.style.display!=='none')refresh();return;}
+    var t=document.getElementById('pwaCardTxt');if(t){t.innerHTML=ios()?'Sur iPhone / iPad : ouvre cette page dans <b>Safari</b>, touche <b>Partager</b> (le carré avec la flèche) puis <b>« Sur l\'écran d\'accueil »</b>.':'Dans le menu du navigateur (⋮ ou ⋯), choisis <b>« Installer l\'application »</b> ou <b>« Ajouter à l\'écran d\'accueil »</b>.';}
+    var b=document.getElementById('pwaCardBtn');if(b)b.style.display='none';};
+  window.pwaDismiss=function(){try{localStorage.setItem('hp_pwa_dismiss',String(Date.now()));}catch(e){}var c=card();if(c)c.style.display='none';};
+  window.pwaRefresh=refresh;window.addEventListener('load',function(){setTimeout(refresh,1500);});
+})();
 /* Nouvelle version déployée → bandeau « Recharger » (vérifie l'ETag de index.html au retour sur l'onglet et toutes les 10 min) */
 (function(){var tag=null,shown=false;
   function head(){return fetch('/index.html',{method:'HEAD',cache:'no-store'}).then(function(r){return r.headers.get('etag')||r.headers.get('last-modified')||'';}).catch(function(){return null;});}
