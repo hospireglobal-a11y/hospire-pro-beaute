@@ -199,6 +199,9 @@
   .ag-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
   .ag-wb{position:absolute;border-radius:6px;padding:2px 4px;font-size:10.5px;line-height:1.2;overflow:hidden;color:var(--espresso);cursor:pointer;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 18%,#fff)}
   .ag-col.wk{cursor:pointer}
+  .ag-who{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:600}
+  .ag-who select{height:36px;border:1px solid var(--line);border-radius:100px;background:#fff;padding:0 12px;font:inherit;font-weight:600;color:var(--ink)}
+  .ag-ch.ag-me{background:#FFF6F9}.ag-col.ag-ro{background-color:#FCFAFB;cursor:default}.ag-col.ag-ro .ag-blk{filter:saturate(.35);opacity:.8;cursor:pointer}
   .ag-when{color:var(--muted);font-size:13px;font-weight:600;margin:-8px 0 8px}
   .ag-steps{display:flex;gap:6px;margin:0 0 10px}.ag-steps span{flex:1;text-align:center;font-size:12px;font-weight:700;padding:6px 4px;border-radius:100px;background:var(--gold-soft);color:var(--muted);line-height:1.3}.ag-steps span.on{background:var(--vert);color:#fff}
   .ag-client{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;line-height:1.5;font-size:13.5px}.ag-ch-t{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
@@ -3524,7 +3527,10 @@ function _agHM(m){return _pd2(Math.floor(m/60))+':'+_pd2(m%60);}
 function _agStaffColor(id){var L=window.__resaStaff||[];for(var i=0;i<L.length;i++)if(String(L[i].id)===String(id))return AG_COLORS[i%AG_COLORS.length];return '#B295A0';}
 function _agCols(){
   if(window.__agView==='rooms')return ((window.__resaCfg&&window.__resaCfg.rooms)||[]).map(function(r){return {id:r.id,name:r.name,room:true};});
-  return (window.__resaStaff||[]).filter(function(s){return s.active!==false;}).map(function(s){return {id:s.id,name:s.name,color:_agStaffColor(s.id),photo:s.photo||'',abs:s.absences||[]};});
+  var who=window.__agView==='day'?String(window.__agWho||''):'';
+  var C=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}).map(function(s){return {id:s.id,name:s.name,color:_agStaffColor(s.id),photo:s.photo||'',abs:s.absences||[],me:!!who&&String(s.id)===who,ro:!!who&&String(s.id)!==who};});
+  if(who)C.sort(function(a,b){return (b.me?1:0)-(a.me?1:0);});
+  return C;
 }
 function _agSpan(x){var s=Date.parse(x.date_time),e=x.end_time?Date.parse(x.end_time):s+3600000;if(!(e>s))e=s+3600000;return {s:s,e:e,sm:_agMin(s),em:_agMin(s)+Math.round((e-s)/60000)};}
 function _agClip(sm,em){var t=Math.max(_agY(sm),0),b=Math.min(_agY(em),_agY(AG_H1*60));return {top:t,height:Math.max(14,b-t-3)};}
@@ -3554,9 +3560,13 @@ function _agHours(day){var h='';for(var H=AG_H0+1;H<AG_H1;H++)h+='<span style="t
 function _agBar(){var grid=document.getElementById('rs_grid');if(!grid)return;var b=document.getElementById('ag_bar');
   if(!b){b=document.createElement('div');b.id='ag_bar';b.className='ag-bar';
     b.innerHTML='<div class="ag-nav"><button class="btn ghost sm" data-a="prev" onclick="agNav(-1)" aria-label="Précédent">‹</button><button class="btn ghost sm" data-a="today" onclick="agToday()">Aujourd\'hui</button><button class="btn ghost sm" data-a="next" onclick="agNav(1)" aria-label="Suivant">›</button><span id="ag_lbl"></span></div>'+
-      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><div class="ag-leg" id="ag_leg"></div>';
+      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><label class="ag-who">Vue <select id="ag_who" onchange="agWho(this.value)"></select></label><div class="ag-leg" id="ag_leg"></div>';
     grid.parentNode.insertBefore(b,grid);}
   [].forEach.call(b.querySelectorAll('.ag-seg button'),function(x){x.classList.toggle('on',x.dataset.v===window.__agView);});
+  var who=document.getElementById('ag_who');if(who){var S=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});
+    who.innerHTML='<option value="">'+({en:'Whole team',es:'Todo el equipo'}[window.__lang]||'Toute l\'équipe')+'</option>'+S.map(function(s){return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';}).join('');
+    who.value=S.some(function(s){return String(s.id)===String(window.__agWho||'');})?String(window.__agWho):'';if(!who.value)window.__agWho='';
+    who.parentNode.style.display=window.__agView==='day'?'':'none';}
   var d=window.__agDay,loc=(window.__loc||'fr-FR');
   document.getElementById('ag_lbl').textContent=window.__agView==='week'?'Semaine du '+_agMonday().toLocaleDateString(loc,{day:'numeric',month:'long'}):(function(t){return t.charAt(0).toUpperCase()+t.slice(1);})(d.toLocaleDateString(loc,{weekday:'long',day:'numeric',month:'long'}));
   var leg=document.getElementById('ag_leg');
@@ -3564,6 +3574,9 @@ function _agBar(){var grid=document.getElementById('rs_grid');if(!grid)return;va
   else{var seen={},h='';(window.__resaCache||[]).filter(function(x){return x.status!=='cancelled'&&_agSameDay(x.date_time,d);}).forEach(function(x){var c=window._catColorOf&&_catColorOf(x.service);if(c&&c.cat&&!seen[c.cat]){seen[c.cat]=1;h+='<span><i style="background:'+c.col+'"></i>'+_esc(c.cat)+'</span>';}});leg.innerHTML=h;}
 }
 window.agView=function(v){window.__agView=v;renderAgendaV2(__resaCache);};
+/* Vue « comme la praticienne » : sa colonne d'abord, les autres en lecture seule (aperçu de son lien perso, en direct) */
+window.__agWho=window.__agWho||'';
+window.agWho=function(id){window.__agWho=id||'';renderAgendaV2(__resaCache);};
 window.agNav=function(n){var before=_agMonday().getTime(),d=new Date(window.__agDay);d.setDate(d.getDate()+n*(window.__agView==='week'?7:1));window.__agDay=_agNoon(d);
   if(_agMonday().getTime()!==before)loadResa();else renderAgendaV2(__resaCache);};
 window.agToday=function(){var before=_agMonday().getTime();window.__agDay=_agNoon(new Date());if(_agMonday().getTime()!==before)loadResa();else renderAgendaV2(__resaCache);};
@@ -3596,7 +3609,7 @@ function _agGridClick(e){if(!_agOn())return;
   if(e.target.closest('.ag-blk,.ag-abs,.ag-ch'))return;
   var col=e.target.closest('.ag-col');if(!col)return;
   if(col.classList.contains('wk')){agOpenDay(+col.dataset.day);return;}
-  if(window.__agView==='rooms')return;
+  if(window.__agView==='rooms'||col.classList.contains('ag-ro'))return;
   var m=AG_H0*60+Math.floor((e.clientY-col.getBoundingClientRect().top)/AG_PX)*15;
   var d=new Date(window.__agDay);d.setHours(Math.floor(m/60),m%60,0,0);
   openNewResa({staffId:col.dataset.col,start:d});}
@@ -3615,10 +3628,12 @@ function _agConflict(x,staffId,sMs,eMs){var me=String(x.id);
   return false;}
 function _agCanMove(x){return x&&x.status!=='cancelled'&&x.status!=='noshow'&&Date.parse(x.date_time)>Date.now();}
 function _agDown(e){if(!_agOn()||window.__agView!=='day'||e.button>0)return;var b=e.target.closest('.ag-blk');if(!b)return;
+  if(b.closest('.ag-ro')){__agDrag={b:b,x:(__resaCache||[]).filter(function(r){return String(r.id)===b.dataset.id;})[0],x0:e.clientX,y0:e.clientY,moved:false,ro:true};if(!__agDrag.x)__agDrag=null;return;}
   var x=(__resaCache||[]).filter(function(r){return String(r.id)===b.dataset.id;})[0];if(!x)return;
   __agDrag={b:b,x:x,x0:e.clientX,y0:e.clientY,off:e.clientY-b.getBoundingClientRect().top,moved:false,t:null,touch:e.pointerType==='touch',armed:e.pointerType!=='touch'};
   if(__agDrag.touch){var d0=__agDrag;d0.timer=setTimeout(function(){if(__agDrag===d0){d0.armed=true;if(_agCanMove(d0.x)){d0.b.classList.add('armed');try{navigator.vibrate&&navigator.vibrate(10);}catch(_){}}}},350);}}
 function _agMove(e){var d=__agDrag;if(!d)return;var dx=e.clientX-d.x0,dy=e.clientY-d.y0;
+  if(d.ro)return;
   if(!d.moved){if(Math.hypot(dx,dy)<6)return;if(!d.armed){clearTimeout(d.timer);__agDrag=null;if(window.__agPending){var _p0=window.__agPending;window.__agPending=null;renderAgendaV2(_p0);}return;}
     if(!d.b.isConnected){var nb=document.querySelector('.ag-blk[data-id="'+String(d.x.id).replace(/"/g,'')+'"]');if(nb)d.b=nb;} /* tactile : glisser rapide = défiler ; appui long = déplacer */if(!_agCanMove(d.x)){d.noMove=true;return;}d.moved=true;d.b.classList.add('dragging');}
   e.preventDefault();d.b.style.transform='translate('+dx+'px,'+dy+'px)';
@@ -3678,9 +3693,9 @@ window.renderAgendaV2=function(rows){
   var h='<div class="ag-grid" style="--n:'+C.length+'"><div class="ag-corner"></div>';
   h+=C.map(function(c){var n=L.filter(function(x){return _agInCol(x,c);}).length;
     var av=c.room?'<span class="ag-av room">'+_esc((c.name||'?').charAt(0))+'</span>':'<span class="ag-av" style="background-color:'+c.color+(c.photo?';background-image:url('+_esc(c.photo)+')':'')+'">'+(c.photo?'':_esc((c.name||'?').slice(0,2)))+'</span>';
-    return '<div class="ag-ch" data-col="'+_esc(c.id)+'">'+av+'<div><b>'+_esc(c.name)+'</b><small>'+n+' rendez-vous</small></div></div>';}).join('');
+    return '<div class="ag-ch'+(c.me?' ag-me':'')+'" data-col="'+_esc(c.id)+'">'+av+'<div><b>'+_esc(c.name)+'</b><small>'+n+' rendez-vous</small></div></div>';}).join('');
   h+='<div class="ag-times" style="height:'+hg+'px">'+_agHours(day)+'</div>';
-  h+=C.map(function(c){return '<div class="ag-col" data-col="'+_esc(c.id)+'" style="height:'+hg+'px">'+_agClosed(day)+(c.room?'':_agAbs(c,day))+L.filter(function(x){return _agInCol(x,c);}).map(function(x){return _agBlk(x,c);}).join('')+_agNowLine(day)+'</div>';}).join('');
+  h+=C.map(function(c){return '<div class="ag-col'+(c.me?' ag-me':'')+(c.ro?' ag-ro':'')+'" data-col="'+_esc(c.id)+'" style="height:'+hg+'px">'+_agClosed(day)+(c.room?'':_agAbs(c,day))+L.filter(function(x){return _agInCol(x,c);}).map(function(x){return _agBlk(x,c);}).join('')+_agNowLine(day)+'</div>';}).join('');
   grid.innerHTML=h+'</div>';
 };
 /* re-render au changement d'orientation/breakpoint (sans re-fetch) */
@@ -5728,7 +5743,8 @@ window.saveSite=async function(){
 "Enregistrement…":["Saving…","Guardando…"],
 "Aucune praticienne active. Ajoute une praticienne dans Configuration.":["No active practitioner. Add one in Settings.","Ninguna profesional activa. Añade una en Configuración."],
 "Aucune salle configurée (Configuration → Salles).":["No room set up (Settings → Rooms).","Ninguna sala configurada (Configuración → Salas)."],
-"une séance sera décomptée":["one session will be deducted","se descontará una sesión"]
+"une séance sera décomptée":["one session will be deducted","se descontará una sesión"],
+"Vue":["View","Vista"]
   };
   var mo=null;
   function skip(el){return !el||el.closest&&(el.closest('script,style,svg,[data-i18n-skip],option,optgroup,.pill-opt,[data-group],[data-val]'));}
