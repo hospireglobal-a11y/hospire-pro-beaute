@@ -632,8 +632,15 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: true, packs: g.ok ? g.data : [] });
   }
   if (action === "packUse") {
-    const u = await usePack(String(b.code || ""), 1, null, String(b.note || "au salon"));
+    // décompte manuel ; avec resaId, le RDV existant passe en « réglé par pack » (abonnement payé d'avance)
+    const resaId = String(b.resaId || "").trim();
+    const u = await usePack(String(b.code || ""), 1, resaId || null, String(b.service || b.note || "au salon"));
     if (!u) return json(res, 400, { error: "Pack introuvable, épuisé ou expiré" });
+    if (resaId) {
+      const rr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id,pack_uses");
+      const x = rr.ok && Array.isArray(rr.data) && rr.data[0];
+      if (x) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pay_status: "pack", pack_code: String(b.code || "").toUpperCase().replace(/\s+/g, ""), pack_uses: (parseInt(x.pack_uses, 10) || 0) + 1 }) });
+    }
     return json(res, 200, Object.assign({ ok: true }, u));
   }
   if (action === "packSell") {
