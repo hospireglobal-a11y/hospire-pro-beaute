@@ -3547,6 +3547,22 @@ window.enablePush=async function(){
 };
 setTimeout(function(){if(window._pushUi)window._pushUi();},1500);
 if('serviceWorker' in navigator){navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='resa-refresh'&&window.loadResa)window.loadResa();});}
+window.resaPackPay=async function(){var x=__resaCache.filter(function(r){return r.id===__resaId;})[0];if(!x)return;var tp=document.getElementById('rm_tablepick');if(!tp)return;
+  tp.style.display='';tp.innerHTML='<div style="font-size:12.5px;color:var(--muted)">Chargement des packs…</div>';
+  var j=await _stripeApi({action:'packList'});var now=Date.now();
+  var L=(j.packs||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&new Date(g.expires_at).getTime()<now);});
+  var em=String(x.email||'').trim().toLowerCase(),nm=String(x.name||'').trim().toLowerCase();
+  var score=function(g){return (em&&String(g.buyer_email||'').toLowerCase()===em?2:0)+(nm&&String(g.buyer_name||'').toLowerCase()===nm?1:0);};
+  L.sort(function(a,b){return score(b)-score(a);});
+  if(!L.length){tp.innerHTML='<div style="font-size:12.5px;color:var(--rouge)">Aucun pack actif. Enregistre d\'abord la vente (Paiements en ligne → Packs → + Vente payée d\'avance).</div>';return;}
+  var fd=function(d){return new Date(d).toLocaleDateString('fr-CH');};
+  tp.innerHTML='<div style="font-size:12.5px;font-weight:600;margin:6px 0">Régler ce rendez-vous avec un pack / abonnement</div><select id="rm_packSel" style="width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff">'+L.map(function(g){var sc=score(g);return '<option value="'+_esc(g.code)+'"'+(sc?' style="font-weight:700"':'')+'>'+(sc?'★ ':'')+_esc(g.buyer_name||g.buyer_email||'')+' · '+_esc(g.pack_name)+' · reste '+g.left+'/'+g.sessions+' · jusqu\'au '+fd(g.expires_at)+'</option>';}).join('')+'</select>'+
+    '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn gold sm" onclick="resaPackPayGo()">Décompter 1 séance</button><button class="btn ghost sm" onclick="document.getElementById(\'rm_tablepick\').style.display=\'none\'">Annuler</button></div><div id="rm_packRes" style="font-size:12.5px;margin-top:6px"></div>';};
+window.resaPackPayGo=async function(){var x=__resaCache.filter(function(r){return r.id===__resaId;})[0];var code=document.getElementById('rm_packSel').value,r=document.getElementById('rm_packRes');if(!x||!code)return;
+  r.style.color='var(--muted)';r.textContent='Décompte…';var j=await _stripeApi({action:'packUse',code:code,resaId:x.id,service:x.service||''});
+  if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;return;}
+  x.pay_status='pack';x.pack_code=code;x.pack_uses=(parseInt(x.pack_uses,10)||0)+1;openResaReal(x.id);
+  var tp=document.getElementById('rm_tablepick');tp.style.display='';tp.innerHTML='<div style="font-size:12.5px;color:var(--vert)">✓ Séance décomptée · reste '+j.left+'/'+j.sessions+' sur « '+_esc(j.name)+' ».</div>';};
 window.openResaReal=function(id){
   var x=__resaCache.filter(function(r){return r.id===id;})[0];if(!x)return;__resaId=id;
   window.__resaContact={phone:x.phone||'',email:x.email||'',contact:x.contact||''};
@@ -3610,6 +3626,7 @@ window.openResaReal=function(id){
   if(x.status!=='cancelled')acts.push('<button class="btn ghost sm" style="border-color:var(--gold,#C4A265);color:#7a5f22" onclick="resaEdit()">✏️ Modifier</button>');
   if(beauty&&x.status!=='cancelled'){var _ci=((window.__site&&__site.carte)||[]).filter(function(d){return d&&d.bespoke&&String(x.service||'').indexOf(d.name)===0;})[0];acts.push('<button class="btn '+((_ci||x.bespoke)?'gold':'ghost')+' sm" onclick="bespokeOpen()">✨ Sur mesure</button>');}
   if(beauty&&(x.stripe_pi||x.noshow_pi)&&!x.refunded_at)acts.push('<button class="btn ghost sm" onclick="resaRefund()">↩ Rembourser</button>');
+  if(beauty&&x.status!=='cancelled'&&['paid','pack','member'].indexOf(x.pay_status||'')<0)acts.push('<button class="btn ghost sm" style="border-color:var(--gold,#C4A265);color:#7a5f22" onclick="resaPackPay()">🎟 Régler avec un pack</button>');
   acts.push('<button class="btn ghost sm" onclick="contactResa()">📞 Contacter</button>');
   acts.push('<button class="btn ghost sm" onclick="resaRefuse()">Refuser / Annuler</button>');
   acts.push('<button class="btn ghost sm" onclick="resaDelete()" title="Supprimer">🗑</button>');
