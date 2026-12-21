@@ -3511,7 +3511,9 @@ function renderResaGrid(start,rows){
 /* ---- Agenda v2 (Beauté, resa_config.data.ui === 'v2') : colonnes par praticienne, heures à gauche ---- */
 var AG_H0=8,AG_H1=22,AG_PX=18,AG_COLORS=['#E88FA8','#B07CE0','#3FB389','#E0A55A','#4FB0C6','#6C8CE0'];
 window.__agView=window.__agView||'day';
-function _agOn(){return _isBeauty()&&!!(window.__resaCfg&&window.__resaCfg.ui==='v2');}
+/* Aperçu par navigateur : ?agenda=v2 active, ?agenda=off désactive (mémorisé sur cet appareil) */
+(function(){try{var q=new URLSearchParams(location.search).get('agenda');if(q==='v2')localStorage.setItem('hp_agenda','v2');else if(q==='off')localStorage.removeItem('hp_agenda');}catch(e){}})();
+function _agOn(){var pv=false;try{pv=localStorage.getItem('hp_agenda')==='v2';}catch(e){}return _isBeauty()&&(pv||!!(window.__resaCfg&&window.__resaCfg.ui==='v2'));}
 function _agNoon(d){var x=new Date(d);x.setHours(12,0,0,0);return x;}
 if(!window.__agDay)window.__agDay=_agNoon(new Date());
 function _agMonday(d){var x=_agNoon(d||window.__agDay);x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x;}
