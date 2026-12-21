@@ -3560,13 +3560,17 @@ function _agHours(day){var h='';for(var H=AG_H0+1;H<AG_H1;H++)h+='<span style="t
 function _agBar(){var grid=document.getElementById('rs_grid');if(!grid)return;var b=document.getElementById('ag_bar');
   if(!b){b=document.createElement('div');b.id='ag_bar';b.className='ag-bar';
     b.innerHTML='<div class="ag-nav"><button class="btn ghost sm" data-a="prev" onclick="agNav(-1)" aria-label="Précédent">‹</button><button class="btn ghost sm" data-a="today" onclick="agToday()">Aujourd\'hui</button><button class="btn ghost sm" data-a="next" onclick="agNav(1)" aria-label="Suivant">›</button><span id="ag_lbl"></span></div>'+
-      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><label class="ag-who">Vue <select id="ag_who" onchange="agWho(this.value)"></select></label><div class="ag-leg" id="ag_leg"></div>';
+      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><label class="ag-who">Vue <select id="ag_who" onchange="agWho(this.value)"></select></label><a id="ag_link" class="btn ghost sm" target="_blank" rel="noopener" style="display:none"></a><div class="ag-leg" id="ag_leg"></div>';
     grid.parentNode.insertBefore(b,grid);}
   [].forEach.call(b.querySelectorAll('.ag-seg button'),function(x){x.classList.toggle('on',x.dataset.v===window.__agView);});
   var who=document.getElementById('ag_who');if(who){var S=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});
     who.innerHTML='<option value="">'+({en:'Whole team',es:'Todo el equipo'}[window.__lang]||'Toute l\'équipe')+'</option>'+S.map(function(s){return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';}).join('');
     who.value=S.some(function(s){return String(s.id)===String(window.__agWho||'');})?String(window.__agWho):'';if(!who.value)window.__agWho='';
-    who.parentNode.style.display=window.__agView==='day'?'':'none';}
+    who.parentNode.style.display=window.__agView==='day'?'':'none';
+    var lk=document.getElementById('ag_link'),me=S.filter(function(s){return String(s.id)===String(window.__agWho||'');})[0];
+    if(lk){if(!me||window.__agView!=='day'){lk.style.display='none';}
+      else if(me.token){lk.style.display='';lk.target='_blank';lk.onclick=null;lk.setAttribute('href','/equipe.html?b='+encodeURIComponent(window.currentBlog||'')+'&st='+encodeURIComponent(me.token));lk.textContent='Ouvrir son lien perso ↗';}
+      else{lk.style.display='';lk.removeAttribute('target');lk.setAttribute('href','#');lk.onclick=function(){if(window.openResaConfig)openResaConfig();return false;};lk.textContent='Pas encore de lien perso · Configuration';}}}
   var d=window.__agDay,loc=(window.__loc||'fr-FR');
   document.getElementById('ag_lbl').textContent=window.__agView==='week'?'Semaine du '+_agMonday().toLocaleDateString(loc,{day:'numeric',month:'long'}):(function(t){return t.charAt(0).toUpperCase()+t.slice(1);})(d.toLocaleDateString(loc,{weekday:'long',day:'numeric',month:'long'}));
   var leg=document.getElementById('ag_leg');
@@ -5744,7 +5748,9 @@ window.saveSite=async function(){
 "Aucune praticienne active. Ajoute une praticienne dans Configuration.":["No active practitioner. Add one in Settings.","Ninguna profesional activa. Añade una en Configuración."],
 "Aucune salle configurée (Configuration → Salles).":["No room set up (Settings → Rooms).","Ninguna sala configurada (Configuración → Salas)."],
 "une séance sera décomptée":["one session will be deducted","se descontará una sesión"],
-"Vue":["View","Vista"]
+"Vue":["View","Vista"],
+"Ouvrir son lien perso ↗":["Open her personal link ↗","Abrir su enlace personal ↗"],
+"Pas encore de lien perso · Configuration":["No personal link yet · Settings","Aún sin enlace personal · Configuración"]
   };
   var mo=null;
   function skip(el){return !el||el.closest&&(el.closest('script,style,svg,[data-i18n-skip],option,optgroup,.pill-opt,[data-group],[data-val]'));}
