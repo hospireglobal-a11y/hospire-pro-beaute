@@ -3561,7 +3561,7 @@ function _agBar(){var grid=document.getElementById('rs_grid');if(!grid)return;va
   document.getElementById('ag_lbl').textContent=window.__agView==='week'?'Semaine du '+_agMonday().toLocaleDateString(loc,{day:'numeric',month:'long'}):(function(t){return t.charAt(0).toUpperCase()+t.slice(1);})(d.toLocaleDateString(loc,{weekday:'long',day:'numeric',month:'long'}));
   var leg=document.getElementById('ag_leg');
   if(window.__agView==='week')leg.innerHTML=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}).map(function(s){return '<span><i style="background:'+_agStaffColor(s.id)+'"></i>'+_esc(s.name)+'</span>';}).join('');
-  else{var seen={},h='';((window.__site&&__site.carte)||[]).forEach(function(it){var c=window._catColorOf&&_catColorOf(it.name);if(c&&c.cat&&!seen[c.cat]){seen[c.cat]=1;h+='<span><i style="background:'+c.col+'"></i>'+_esc(c.cat)+'</span>';}});leg.innerHTML=h;}
+  else{var seen={},h='';(window.__resaCache||[]).filter(function(x){return x.status!=='cancelled'&&_agSameDay(x.date_time,d);}).forEach(function(x){var c=window._catColorOf&&_catColorOf(x.service);if(c&&c.cat&&!seen[c.cat]){seen[c.cat]=1;h+='<span><i style="background:'+c.col+'"></i>'+_esc(c.cat)+'</span>';}});leg.innerHTML=h;}
 }
 window.agView=function(v){window.__agView=v;renderAgendaV2(__resaCache);};
 window.agNav=function(n){var before=_agMonday().getTime(),d=new Date(window.__agDay);d.setDate(d.getDate()+n*(window.__agView==='week'?7:1));window.__agDay=_agNoon(d);
@@ -5735,6 +5735,7 @@ window.saveSite=async function(){
   function has(v){if(!v)return false;var s=v.trim();return !!s&&/[A-Za-zÀ-ÿ]/.test(s);}
   var DAYS={"Lundi":["Monday","Lunes"],"Mardi":["Tuesday","Martes"],"Mercredi":["Wednesday","Miércoles"],"Jeudi":["Thursday","Jueves"],"Vendredi":["Friday","Viernes"],"Samedi":["Saturday","Sábado"],"Dimanche":["Sunday","Domingo"]};
   var R=[
+    [/^1 rendez-vous$/,"1 appointment","1 cita"],
     [/^(\d+) rendez-vous$/,"$1 appointments","$1 citas"],
     [/^Semaine du (.+)$/,"Week of $1","Semana del $1"],
     [/^Duo · (.+)$/,"Duo · $1","Dúo · $1"],
