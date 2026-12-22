@@ -243,6 +243,7 @@
   .pos-qrimg{width:240px;height:240px;margin:8px auto;display:grid;place-items:center}.pos-qrimg svg,.pos-qrimg img{width:100%;height:100%}.pos-qrl{color:var(--gold);font-weight:700}.pos-wait{font-weight:600}
   .ag-act{display:flex;gap:8px;margin-left:auto}
   @media(max-width:900px){#posModal{padding:0}.pos-sheet{display:block;height:100%;border-radius:0;overflow:auto}.pos-col{overflow:visible;border-right:0;border-bottom:1px solid var(--line)}.pos-b,#pos_cat{overflow:visible}.pos-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .cf-ph{flex:none;width:40px;height:40px;border-radius:50%;border:1px dashed var(--line);display:grid;place-items:center;cursor:pointer;overflow:hidden;background:#fff center/cover no-repeat;font-size:16px}.cf-ph img{width:100%;height:100%;object-fit:cover}
   .ag-who{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:600}
   .ag-who select{height:36px;border:1px solid var(--line);border-radius:100px;background:#fff;padding:0 12px;font:inherit;font-weight:600;color:var(--ink)}
   .ag-ch.ag-me{background:#FFF6F9}.ag-col.ag-ro{background-color:#FCFAFB;cursor:default}.ag-col.ag-ro .ag-blk{filter:saturate(.35);opacity:.8;cursor:pointer}
@@ -3572,7 +3573,7 @@ function _agStaffColor(id){var L=window.__resaStaff||[];for(var i=0;i<L.length;i
 function _agCols(){
   if(window.__agView==='rooms')return ((window.__resaCfg&&window.__resaCfg.rooms)||[]).map(function(r){return {id:r.id,name:r.name,room:true};});
   var who=window.__agView==='day'?String(window.__agWho||''):'';
-  var C=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}).map(function(s){return {id:s.id,name:s.name,color:_agStaffColor(s.id),photo:s.photo||'',abs:s.absences||[],me:!!who&&String(s.id)===who,ro:!!who&&String(s.id)!==who};});
+  var C=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}).map(function(s){return {id:s.id,name:s.name,color:_agStaffColor(s.id),photo:s.photo_url||s.photo||'',abs:s.absences||[],me:!!who&&String(s.id)===who,ro:!!who&&String(s.id)!==who};});
   if(who)C.sort(function(a,b){return (b.me?1:0)-(a.me?1:0);});
   return C;
 }
@@ -3780,7 +3781,7 @@ function _posTk(){var b=document.getElementById('pos_tk'),P=window.__pos;if(!b)r
     (T?'<div class="pos-pays">'+POS_PAY.map(function(p){return '<button class="pos-pay'+(P.pay===p[0]?' on':'')+'" data-p="pay" data-m="'+p[0]+'">'+p[1]+'</button>';}).join('')+'</div>':'')+
     (P.cl&&P.cl.email?'<label class="pos-mail"><input type="checkbox" id="pos_mail"'+(P.mail?' checked':'')+'> Envoyer les codes à '+_esc(P.cl.email)+'</label>':'')+
     (needCl?'<div class="pos-err">Choisis ou crée une cliente : pack, carte cadeau ou séance ont besoin d\'une fiche.</div>':'')+
-    '<div id="pos_res" class="pos-err" style="display:none"></div><button class="btn gold pos-ok" id="pos_ok" data-p="ok"'+(!P.lines.length||needCl?' disabled':'')+'>'+(T?'Encaisser '+_posMoney(T):'Valider (séance de pack)')+'</button></div>';}
+    '<div id="pos_res" class="pos-err" style="display:none"></div><button class="btn gold pos-ok" id="pos_ok" data-p="ok"'+(!P.lines.length||needCl?' disabled':'')+'>'+(T?'Encaisser '+_posMoney(T):(P.lines.length?'Valider (séance de pack)':'Encaisser'))+'</button></div>';}
 function _posReqLines(){return window.__pos.lines.map(function(l){if(l.k==='gift')return {k:'gift',amount:l.unit/100,q:l.q||1};if(l.k==='free')return {k:'free',amount:l.unit/100,label:l.name,q:1};return {k:l.k,ref:l.ref,q:l.q||1};});}
 async function _posValidate(){var P=window.__pos,T=_posTotal(),btn=document.getElementById('pos_ok'),r=document.getElementById('pos_res');btn.disabled=true;btn.textContent='Enregistrement…';
   var method=T?P.pay:'pack';
@@ -4668,7 +4669,7 @@ async function loadResaCfg(){
   if(typeof sb==='undefined'||!sb||!window.currentBlog)return;
   try{var c=await sb.from('resa_config').select('data').eq('blog_id',window.currentBlog).maybeSingle();if(c&&c.data&&c.data.data)window.__resaCfg=Object.assign({turn:90,step:30,windows:{}},c.data.data);}catch(e){}
   try{var t=await sb.from('resa_tables').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaTables=((t&&t.data)||[]).map(function(x){return {id:x.id,name:x.name,seats:x.seats,active:x.active};});}catch(e){}
-  if(_isBeauty()){try{var s=await sb.from('resa_staff').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaStaff=((s&&s.data)||[]).map(function(x){return {id:x.id,name:x.name,active:x.active,token:x.token||'',absences:Array.isArray(x.absences)?x.absences:[]};});}catch(e){}}
+  if(_isBeauty()){try{var s=await sb.from('resa_staff').select('*').eq('blog_id',window.currentBlog).order('sort');window.__resaStaff=((s&&s.data)||[]).map(function(x){return {id:x.id,name:x.name,active:x.active,token:x.token||'',photo_url:x.photo_url||'',absences:Array.isArray(x.absences)?x.absences:[]};});}catch(e){}}
 }
 window.openResaConfig=async function(){
   await loadResaCfg();
@@ -4706,7 +4707,7 @@ function renderCfTables(){
   _cfList().forEach(function(t,i){if(t._del)return;
     if(beauty){
       var _na=(t.absences||[]).filter(function(a){return a&&Date.parse(a.to)>Date.now();}).length;
-      html+='<div class="cf-tr"><input placeholder="Prénom (Sonia, Léa…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>'
+      html+='<div class="cf-tr">'+(t.id?'<label class="cf-ph" title="Photo" style="'+(t.photo_url?'background-image:url('+_esc(t.photo_url)+')':'')+'">'+(t.photo_url?'<img src="'+_esc(t.photo_url)+'" alt="">':'📷')+'<input type="file" accept="image/*" id="cf_stph_'+i+'" style="display:none" onchange="cfStaffPhoto('+i+',this)"></label>':'')+'<input placeholder="Prénom (Sonia, Léa…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>'
         +(t.id?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px 2px"><button type="button" class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="cfStaffLink('+i+')">🔗 '+(t.token?'Lien perso':'Créer son lien perso')+'</button><button type="button" class="btn ghost sm" style="font-size:12px;padding:6px 10px" onclick="cfStaffAbs('+i+')">🏖 Absences'+(_na?' · '+_na:'')+'</button></div><div id="cf_stx_'+i+'"></div>':'');
     }else{
       html+='<div class="cf-tr"><input placeholder="Nom (T1, Terrasse…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><input type="number" min="1" style="max-width:92px" placeholder="Pers." value="'+(t.seats||'')+'" oninput="cfEditTable('+i+',\'seats\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>';
@@ -4714,6 +4715,14 @@ function renderCfTables(){
   });
   box.innerHTML=html||'<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">'+(beauty?'Aucun·e praticien·ne.':'Aucune table.')+'</div>';
 }
+window.cfStaffPhoto=async function(i,inp){var t=window.__resaStaff[i],f=inp&&inp.files&&inp.files[0];if(!t||!t.id||!f)return;
+  try{var url=URL.createObjectURL(f),img=await new Promise(function(ok,ko){var im=new Image();im.onload=function(){ok(im);};im.onerror=ko;im.src=url;});
+    var S=256,c=document.createElement('canvas');c.width=S;c.height=S;var g=c.getContext('2d'),k=Math.max(S/img.width,S/img.height),w=img.width*k,h=img.height*k;g.fillStyle='#fff';g.fillRect(0,0,S,S);g.drawImage(img,(S-w)/2,(S-h)/2,w,h);URL.revokeObjectURL(url);
+    var blob=await new Promise(function(ok){c.toBlob(ok,'image/jpeg',0.85);});var path='staff/'+window.currentBlog+'/'+t.id+'-'+Date.now()+'.jpg';
+    var up=await sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg'});if(up&&up.error)throw up.error;
+    var pub=sb.storage.from('media').getPublicUrl(path).data.publicUrl;var u=await sb.from('resa_staff').update({photo_url:pub}).eq('id',t.id);if(u&&u.error)throw u.error;
+    t.photo_url=pub;renderCfTables();if(window.loadResa)loadResa();if(window.toast)toast('✓ Photo enregistrée');}
+  catch(e){alert('Photo non enregistrée : '+((e&&e.message)||e));}};
 window.cfEditTable=function(i,k,v){var t=_cfList()[i];if(!t)return;t[k]=(k==='seats')?(parseInt(v,10)||0):v;};
 /* Gestion d'équipe : lien personnel (la praticienne gère ses RDV et ses absences) + absences saisies par la responsable */
 function _staffUrl(t){return location.origin+'/equipe.html?b='+encodeURIComponent(window.currentBlog||'')+'&st='+encodeURIComponent(t.token||'');}
