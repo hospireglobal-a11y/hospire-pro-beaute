@@ -195,10 +195,54 @@
   .ag-seg{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:100px;padding:3px}
   .ag-seg button{border:0;background:none;height:32px;padding:0 14px;border-radius:100px;font-weight:600;color:var(--muted);cursor:pointer;font:inherit;font-weight:600}
   .ag-seg button.on{background:var(--gold-soft);color:var(--espresso)}
-  .ag-leg{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--muted);flex:1 1 260px}
+  .ag-leg{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:10px 0 0}
   .ag-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
   .ag-wb{position:absolute;border-radius:6px;padding:2px 4px;font-size:10.5px;line-height:1.2;overflow:hidden;color:var(--espresso);cursor:pointer;border-left:3px solid var(--c);background:color-mix(in srgb,var(--c) 18%,#fff)}
   .ag-col.wk{cursor:pointer}
+  #posModal,#cashDay{position:fixed;inset:0;z-index:80;background:rgba(26,21,16,.35);display:none;align-items:center;justify-content:center;padding:16px}
+  #posModal .pos-sheet:has(.pos-fin){display:block;width:min(460px,100%);height:auto;max-height:calc(100vh - 32px);overflow:auto;border-radius:22px}
+  #cashDay .cd-sheet{display:block;max-width:640px;width:100%;height:auto;max-height:calc(100vh - 32px);overflow:auto;padding:20px}
+  .cd-sum{display:grid;grid-template-columns:minmax(150px,1fr) 2fr;gap:12px;margin:8px 0 14px}
+  .cd-big{background:var(--cream,#F5F0E8);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+  .cd-big span,.cd-big small{font-size:12px;color:var(--muted)}.cd-big b{font-size:24px}
+  .cd-ts{display:flex;flex-direction:column;gap:4px;justify-content:center}.cd-t{display:flex;justify-content:space-between;border-bottom:1px solid var(--line,#eee);padding:4px 0;font-size:14px}
+  .cd-tb{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px}.cd-tb td{padding:7px 6px;border-bottom:1px solid var(--line,#eee);vertical-align:top}
+  .cd-tb small{display:block;color:var(--muted);font-size:11px}.cd-n{text-align:right;white-space:nowrap;font-weight:600}.cd-off{opacity:.5}.cd-st{font-style:normal;font-size:11px;color:var(--muted)}
+  #cashDay .pos-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  @media(max-width:600px){.cd-sum{grid-template-columns:1fr}}
+  .pos-sheet{background:var(--bg);border-radius:22px;width:min(1200px,100%);height:min(800px,100%);display:grid;grid-template-columns:300px minmax(0,1fr) 340px;overflow:hidden;box-shadow:var(--shadow-lg)}
+  .pos-col{display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--line);min-width:0}.pos-col.pos-tkc{background:#fff;border-right:0}
+  .pos-h{padding:16px 18px 8px;display:flex;justify-content:space-between;align-items:center}.pos-h h3{font-family:var(--disp);font-size:20px;margin:0}
+  .pos-b,#pos_cat{flex:1;overflow:auto;padding:0 18px 18px}
+  .pos-x{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .pos-in{width:100%;height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;background:#fff;margin-bottom:8px}
+  .pos-list{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .pos-it{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;border:0;border-bottom:1px solid var(--line);background:#fff;padding:10px 12px;text-align:left;font:inherit;cursor:pointer}.pos-it:hover{background:#FFF7FA}.pos-it small,.pos-card small,.pos-pk small,.pos-line small{color:var(--muted);display:block}
+  .pos-add{color:var(--gold);font-weight:700;border-bottom:0}
+  .pos-mut{color:var(--muted);font-size:13px}.pos-lab{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 6px}
+  .pos-card{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff}
+  .pos-lnk{border:0;background:none;color:var(--gold);font-weight:700;cursor:pointer;padding:4px}
+  .pos-pk{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;border:1px solid #EAD9F5;background:#FAF5FE;border-radius:12px;padding:10px 12px;margin-top:8px}
+  .pos-row{display:flex;gap:8px;margin-top:10px;justify-content:center;flex-wrap:wrap}
+  .pos-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:0 18px 12px}
+  .pos-tab{border:0;border-radius:14px;padding:12px 10px;color:#fff;font-weight:700;text-align:left;min-height:60px;display:flex;align-items:flex-end;font:inherit;font-weight:700;font-size:13.5px;opacity:.55;cursor:pointer}.pos-tab.on{opacity:1;box-shadow:0 6px 16px rgba(74,51,58,.18)}
+  .pos-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.pos-chip{border:1px solid var(--line);background:#fff;border-radius:100px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.pos-chip.on{border-color:var(--gold);background:var(--gold-soft)}
+  .pos-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+  .pos-tile{background:#fff;border:1px solid var(--line);border-left:4px solid var(--c,var(--gold));border-radius:14px;padding:10px 12px;text-align:left;min-height:74px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;font:inherit;cursor:pointer}.pos-tile:hover{box-shadow:0 4px 14px rgba(120,60,80,.12)}
+  .pos-tile b{font-size:13px;line-height:1.25}.pos-tile span{color:var(--muted);font-size:12px}.pos-tile .pr{color:var(--espresso);font-weight:700}
+  .pos-line{display:flex;gap:8px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}.pos-line .n{flex:1;min-width:0}.pos-amt{white-space:nowrap}
+  .pos-q{display:flex;align-items:center;gap:4px}.pos-q button{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .pos-tot{display:flex;justify-content:space-between;font-family:var(--disp);font-size:24px;font-weight:600;padding:14px 0 8px}
+  .pos-pays{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pos-pay{height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:600;cursor:pointer}.pos-pay.on{border-color:var(--gold);background:var(--gold-soft)}
+  .pos-mail{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
+  .pos-err{background:#FDECEF;color:#9C2F45;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:13px}
+  .pos-ok{width:100%;height:54px;font-size:16px;margin-top:12px}.pos-ok:disabled{opacity:.45;cursor:not-allowed}
+  .pos-fin{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:8px;background:#fff}
+  .pos-fin h3{font-family:var(--disp);font-size:28px;margin:6px 0 0}.pos-fin p{color:var(--muted);margin:0}.pos-fin ul{list-style:none;padding:0;margin:6px 0}
+  .pos-okc{width:72px;height:72px;border-radius:50%;background:var(--vert);color:#fff;font-size:36px;display:grid;place-items:center}
+  .pos-qrimg{width:240px;height:240px;margin:8px auto;display:grid;place-items:center}.pos-qrimg svg,.pos-qrimg img{width:100%;height:100%}.pos-qrl{color:var(--gold);font-weight:700}.pos-wait{font-weight:600}
+  .ag-act{display:flex;gap:8px;margin-left:auto}
+  @media(max-width:900px){#posModal{padding:0}.pos-sheet{display:block;height:100%;border-radius:0;overflow:auto}.pos-col{overflow:visible;border-right:0;border-bottom:1px solid var(--line)}.pos-b,#pos_cat{overflow:visible}.pos-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
   .ag-who{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:600}
   .ag-who select{height:36px;border:1px solid var(--line);border-radius:100px;background:#fff;padding:0 12px;font:inherit;font-weight:600;color:var(--ink)}
   .ag-ch.ag-me{background:#FFF6F9}.ag-col.ag-ro{background-color:#FCFAFB;cursor:default}.ag-col.ag-ro .ag-blk{filter:saturate(.35);opacity:.8;cursor:pointer}
@@ -3560,8 +3604,9 @@ function _agHours(day){var h='';for(var H=AG_H0+1;H<AG_H1;H++)h+='<span style="t
 function _agBar(){var grid=document.getElementById('rs_grid');if(!grid)return;var b=document.getElementById('ag_bar');
   if(!b){b=document.createElement('div');b.id='ag_bar';b.className='ag-bar';
     b.innerHTML='<div class="ag-nav"><button class="btn ghost sm" data-a="prev" onclick="agNav(-1)" aria-label="Précédent">‹</button><button class="btn ghost sm" data-a="today" onclick="agToday()">Aujourd\'hui</button><button class="btn ghost sm" data-a="next" onclick="agNav(1)" aria-label="Suivant">›</button><span id="ag_lbl"></span></div>'+
-      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><label class="ag-who">Vue <select id="ag_who" onchange="agWho(this.value)"></select></label><a id="ag_link" class="btn ghost sm" target="_blank" rel="noopener" style="display:none"></a><div class="ag-leg" id="ag_leg"></div>';
+      '<div class="ag-seg"><button data-v="day" onclick="agView(\'day\')">Jour</button><button data-v="week" onclick="agView(\'week\')">Semaine</button><button data-v="rooms" onclick="agView(\'rooms\')">Salles</button></div><label class="ag-who">Vue <select id="ag_who" onchange="agWho(this.value)"></select></label><a id="ag_link" class="btn ghost sm" target="_blank" rel="noopener" style="display:none"></a><div class="ag-act"><button class="btn ghost sm" data-a="cashday" onclick="openCashDay()">Caisse du jour</button><button class="btn gold sm" data-a="pos" onclick="openPOS()">Encaisser</button></div>';
     grid.parentNode.insertBefore(b,grid);}
+  if(!document.getElementById('ag_leg')){var lg=document.createElement('div');lg.id='ag_leg';lg.className='ag-leg';grid.parentNode.insertBefore(lg,grid.nextSibling);}
   [].forEach.call(b.querySelectorAll('.ag-seg button'),function(x){x.classList.toggle('on',x.dataset.v===window.__agView);});
   var who=document.getElementById('ag_who');if(who){var S=(window.__resaStaff||[]).filter(function(s){return s.active!==false;});
     who.innerHTML='<option value="">'+({en:'Whole team',es:'Todo el equipo'}[window.__lang]||'Toute l\'équipe')+'</option>'+S.map(function(s){return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';}).join('');
@@ -3674,6 +3719,134 @@ window.addEventListener('pointerup',_agUp);
 document.addEventListener('touchmove',function(e){if(__agDrag&&__agDrag.armed&&__agDrag.touch)e.preventDefault();},{passive:false});
 window.addEventListener('pointercancel',function(){if(__agDrag){__agDrag=null;renderAgendaV2(__resaCache);}});
 
+
+/* ---- Caisse (Beauté, agenda v2) : réservée à la gérante. Prix recalculés côté serveur (api/stripe saleCreate). ---- */
+window.__pos=null;
+var POS_PAY=[['stripe_qr','QR Stripe'],['twint','TWINT'],['cash','Espèces'],['card','Carte (terminal)'],['free','Offert']];
+function _posCents(p){var m=String(p==null?'':p).replace(/'/g,'').match(/(\d+(?:[.,]\d{1,2})?)/);return m?Math.round(parseFloat(m[1].replace(',','.'))*100):null;}
+function _posMoney(c){c=c||0;return 'CHF '+(c/100).toLocaleString('fr-CH',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2});}
+function _posCarte(){return ((window.__site&&__site.carte)||[]).filter(function(d){return d&&d.name&&!d.off&&(_posCents(d.price)||0)>0;});}
+function _posClientPacks(){var P=window.__pos;if(!P||!P.cl)return [];var em=String(P.cl.email||'').toLowerCase(),nm=_nrNorm(P.cl.name||''),now=Date.now();
+  return (P.packs||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now)&&((em&&String(g.buyer_email||'').toLowerCase()===em)||(nm&&_nrNorm(g.buyer_name||'')===nm));});}
+function _posUsed(code){return ((window.__pos&&window.__pos.lines)||[]).filter(function(l){return l.k==='use'&&l.ref===code;}).length;}
+function _posAutoUse(){var P=window.__pos,CP=_posClientPacks();P.lines=P.lines.map(function(l){if(l.k!=='svc')return l;var g=CP.filter(function(g){return (g.items||[]).some(function(n){return _normKey(n)===_normKey(l.ref);})&&_posUsed(g.code)<g.left;})[0];return g?{k:'use',ref:g.code,q:1,name:l.name,sub:'Séance du pack '+g.pack_name,unit:0}:l;});}
+function _posTotal(){return ((window.__pos&&window.__pos.lines)||[]).reduce(function(a,l){return a+(l.unit||0)*(l.q||1);},0);}
+window.openPOS=async function(o){o=o||{};
+  var P=window.__pos={cl:null,newCl:null,cq:'',lines:[],tab:'svc',cat:'',sq:'',pay:'card',resaId:o.resaId||null,mail:true,done:null,qr:null,packs:window.__agPacks||[]};
+  var m=document.getElementById('posModal');if(!m){m=document.createElement('div');m.id='posModal';document.body.appendChild(m);m.addEventListener('click',_posClick);m.addEventListener('input',_posInput);m.addEventListener('change',_posChange);}
+  m.style.display='flex';
+  if(o.resaId){var x=(__resaCache||[]).filter(function(r){return String(r.id)===String(o.resaId);})[0];
+    if(x){P.cl={name:x.name||'',email:x.email||'',phone:x.phone||''};
+      String(x.service||'').split(' + ').forEach(function(n){var d=_posCarte().filter(function(c){return _normKey(c.name)===_normKey(n);})[0];if(d)P.lines.push({k:'svc',ref:d.name,q:1,name:d.name,unit:_posCents(d.price)});});}}
+  _posDraw();
+  if(!window.__nrClients&&window.loadNrClients){try{await loadNrClients();}catch(e){}}
+  try{var j=await _stripeApi({action:'packList'});if(j&&j.packs){P.packs=j.packs;window.__agPacks=j.packs;window.__agPacksAt=Date.now();}}catch(e){}
+  if(window.__pos!==P)return;
+  if(o.resaId)_posAutoUse();
+  _posDraw();
+};
+function _posClose(){var m=document.getElementById('posModal');if(m)m.style.display='none';if(window.__pos&&window.__pos.timer)clearInterval(window.__pos.timer);window.__pos=null;}
+function _posDraw(){var m=document.getElementById('posModal'),P=window.__pos;if(!m||!P)return;
+  if(P.done){var d=P.done;m.innerHTML='<div class="pos-sheet"><div class="pos-fin" id="pos_done"><div class="pos-okc">✓</div><h3>'+(d.total?'Encaissé '+_posMoney(d.total):'Validé · séance de pack')+'</h3><p><span>'+_esc((POS_PAY.filter(function(p){return p[0]===d.method;})[0]||['','Séance de pack'])[1])+'</span>'+(d.cl&&d.cl.name?' · '+_esc(d.cl.name):'')+' · Ticket '+_esc(d.number||'')+'</p>'+
+      ((d.codes||[]).length?'<ul>'+d.codes.map(function(c){return '<li><span>'+_esc(c.label||({gift:'Carte cadeau',pack:'Pack',use:'Séance de pack'}[c.kind])||c.kind)+'</span> · <b>'+_esc(c.code)+'</b>'+(c.bon?' · <a href="'+_esc(c.bon)+'" target="_blank" rel="noopener">bon</a>':'')+'</li>';}).join('')+'</ul>':'')+
+      (d.mailed?'<p>Codes envoyés à '+_esc(d.cl.email)+'.</p>':'')+'<div class="pos-row"><button class="btn ghost" data-p="again">Nouveau ticket</button><button class="btn gold" data-p="closeDone">Retour à l\'agenda</button></div></div></div>';return;}
+  if(P.qr){m.innerHTML='<div class="pos-sheet"><div class="pos-fin" id="pos_qr"><h3>'+_posMoney(P.qr.total)+'</h3><p>La cliente scanne le code avec son téléphone (carte, Apple Pay, TWINT si activé).</p><div id="pos_qrimg" class="pos-qrimg"></div><a href="'+_esc(P.qr.url)+'" target="_blank" rel="noopener" class="pos-qrl">Ouvrir le lien de paiement</a><p id="pos_qrst" class="pos-wait">En attente du paiement…</p><div class="pos-row"><button class="btn ghost" data-p="qrCancel">Annuler le QR</button></div></div></div>';_posQrDraw();return;}
+  m.innerHTML='<div class="pos-sheet" role="dialog" aria-label="Encaisser"><section class="pos-col" id="pos_cl"></section><section class="pos-col"><div class="pos-h"><h3>Ajouter</h3><button class="pos-x" data-p="close" aria-label="Fermer">✕</button></div><div id="pos_tabs" class="pos-tabs"></div><div id="pos_cat" class="pos-b"></div></section><section class="pos-col pos-tkc" id="pos_tk"></section></div>';
+  _posCl();_posTabs();_posCat();_posTk();}
+function _posCl(){var b=document.getElementById('pos_cl'),P=window.__pos;if(!b)return;
+  var head='<div class="pos-h"><h3>Cliente</h3></div><div class="pos-b">';
+  if(P.cl){var CP=_posClientPacks();b.innerHTML=head+'<div class="pos-card"><div><b>'+_esc(P.cl.name||'')+'</b><small>'+_esc([P.cl.phone,P.cl.email].filter(Boolean).join(' · '))+'</small></div><button class="pos-lnk" data-p="clX">Changer</button></div><div class="pos-lab">Packs et abonnements</div>'+
+      (CP.length?CP.map(function(g){var u=_posUsed(g.code);return '<div class="pos-pk"><div><b>'+_esc(g.pack_name)+'</b><small>reste '+(g.left-u)+'/'+g.sessions+(g.expires_at?' · jusqu\'au '+new Date(g.expires_at).toLocaleDateString('fr-CH'):'')+'</small></div><button class="btn ghost sm" data-p="use" data-v="'+_esc(g.code)+'"'+(g.left-u<1?' disabled':'')+'>Utiliser 1 séance</button></div>';}).join(''):'<p class="pos-mut">Aucun pack actif.</p>')+'</div>';return;}
+  if(P.newCl!=null){b.innerHTML=head+'<input class="pos-in" id="pos_ncN" placeholder="Prénom Nom" value="'+_esc(P.newCl)+'"><input class="pos-in" id="pos_ncT" placeholder="Téléphone" inputmode="tel"><input class="pos-in" id="pos_ncE" placeholder="E-mail (reçoit les codes)" inputmode="email"><div class="pos-row"><button class="btn ghost sm" data-p="ncX">Retour</button><button class="btn gold sm" data-p="ncOk">Créer la fiche</button></div></div>';return;}
+  b.innerHTML=head+'<input class="pos-in" id="pos_cq" placeholder="Nom, téléphone ou e-mail…" autocomplete="off" value="'+_esc(P.cq)+'"><div id="pos_clres" class="pos-list"></div><p class="pos-mut">Passage sans fiche : encaisse sans cliente (sauf pack, carte cadeau ou séance).</p></div>';_posClRes();}
+function _posClRes(){var box=document.getElementById('pos_clres'),P=window.__pos;if(!box)return;var q=_nrNorm(P.cq||'').trim();
+  var L=(window.__nrClients||[]).filter(function(c){return !q||_nrNorm((c.name||'')+' '+(c.phone||'')+' '+(c.email||'')).indexOf(q)>=0;}).slice(0,6);P._res=L;
+  box.innerHTML=L.map(function(c,i){return '<button class="pos-it" data-p="clPick" data-i="'+i+'"><b>'+_esc(c.name)+'</b><small>'+_esc([c.phone,c.email].filter(Boolean).join(' · '))+'</small></button>';}).join('')+'<button class="pos-it pos-add" data-p="ncNew">+ Nouvelle cliente'+(P.cq.trim()?' « '+_esc(P.cq.trim())+' »':'')+'</button>';}
+var POS_TABS=[['svc','Soins','#E88FA8'],['pack','Packs','#B07CE0'],['gift','Cartes cadeaux','#4FB0C6'],['prod','Produits','#E0A55A'],['free','Montant libre','#6E4B57']];
+function _posTabs(){var P=window.__pos;document.getElementById('pos_tabs').innerHTML=POS_TABS.map(function(t){return '<button class="pos-tab'+(P.tab===t[0]?' on':'')+'" data-p="tab" data-t="'+t[0]+'" style="background:'+t[2]+'">'+t[1]+'</button>';}).join('');}
+function _posCat(){var b=document.getElementById('pos_cat'),P=window.__pos,cfg=window.__resaCfg||{};if(!b)return;
+  if(P.tab==='svc'){var cats=[];_posCarte().forEach(function(d){var c=_cleanStr(d.menu||'');if(c&&cats.indexOf(c)<0)cats.push(c);});
+    b.innerHTML='<input class="pos-in" id="pos_sq" placeholder="Rechercher un soin…" autocomplete="off" value="'+_esc(P.sq)+'"><div class="pos-chips">'+cats.map(function(c){return '<button class="pos-chip'+(P.cat===c?' on':'')+'" data-p="cat" data-v="'+_esc(c)+'">'+_esc(c)+'</button>';}).join('')+'</div><div class="pos-tiles" id="pos_tiles"></div>';_posTiles();return;}
+  if(P.tab==='pack'){var PK=(Array.isArray(cfg.packs)?cfg.packs:[]).filter(function(p){return p&&p.name&&!p.off;});b.innerHTML='<div class="pos-tiles" id="pos_tiles">'+(PK.length?PK.map(function(p){return '<button class="pos-tile" style="--c:#B07CE0" data-p="pack" data-v="'+_esc(String(p.id))+'"><b>'+_esc(p.name)+'</b><span>'+(parseInt(p.sessions,10)||1)+' séance(s) · '+(parseInt(p.months,10)||12)+' mois</span><span class="pr">'+_posMoney((parseInt(p.price,10)||0)*100)+'</span></button>';}).join(''):'<p class="pos-mut">Aucun pack (Paiements en ligne → Packs).</p>')+'</div>';return;}
+  if(P.tab==='gift'){var GA=(Array.isArray(cfg.giftAmounts)&&cfg.giftAmounts.length?cfg.giftAmounts:[100,200,300,400,500]);b.innerHTML='<div class="pos-tiles" id="pos_tiles">'+GA.map(function(a){return '<button class="pos-tile" style="--c:#4FB0C6" data-p="gift" data-v="'+(+a)+'"><b>Carte cadeau</b><span class="pr">'+_posMoney(a*100)+'</span></button>';}).join('')+'</div>';return;}
+  if(P.tab==='prod'){var PR=(Array.isArray(cfg.products)?cfg.products:[]).filter(function(p){return p&&p.name&&!p.off;});b.innerHTML='<div class="pos-tiles" id="pos_tiles">'+(PR.length?PR.map(function(p){return '<button class="pos-tile" style="--c:#E0A55A" data-p="prod" data-v="'+_esc(String(p.id))+'"><b>'+_esc(p.name)+'</b><span class="pr">'+_posMoney((parseInt(p.price,10)||0)*100)+'</span></button>';}).join(''):'<p class="pos-mut">Aucun produit (Paiements en ligne → Boutique).</p>')+'</div>';return;}
+  b.innerHTML='<div class="pos-card" style="display:block"><label class="pos-lab" for="pos_fl">Libellé</label><input class="pos-in" id="pos_fl" placeholder="ex. Supplément huile"><label class="pos-lab" for="pos_fa">Montant CHF</label><input class="pos-in" id="pos_fa" type="number" min="0" step="0.05" inputmode="decimal"><button class="btn gold sm" style="width:100%;margin-top:10px" data-p="free">Ajouter au ticket</button></div>';}
+function _posTiles(){var box=document.getElementById('pos_tiles'),P=window.__pos;if(!box)return;var q=_nrNorm(P.sq||'').trim();
+  var L=_posCarte().filter(function(d){return (!P.cat||_cleanStr(d.menu||'')===P.cat)&&(!q||_nrNorm(d.name+' '+(d.menu||'')).indexOf(q)>=0);}).slice(0,60);
+  box.innerHTML=L.length?L.map(function(d){var cc=(window._catColorOf&&_catColorOf(d.name))||null;return '<button class="pos-tile" style="--c:'+((cc&&cc.col)||'#E88FA8')+'" data-p="svc" data-v="'+_esc(d.name)+'"><b>'+_esc(d.name)+'</b><span>'+(parseInt(d.dur,10)||'')+(d.dur?' min':'')+'</span><span class="pr">'+_posMoney(_posCents(d.price))+'</span></button>';}).join(''):'<p class="pos-mut">Aucun soin trouvé.</p>';}
+function _posTk(){var b=document.getElementById('pos_tk'),P=window.__pos;if(!b)return;var T=_posTotal(),needCl=!P.cl&&P.lines.some(function(l){return l.k==='pack'||l.k==='gift'||l.k==='use';});
+  b.innerHTML='<div class="pos-h"><h3>Ticket</h3></div><div class="pos-b">'+(P.lines.length?P.lines.map(function(l,i){return '<div class="pos-line"><div class="n"><b>'+_esc(l.name)+'</b>'+(l.sub?'<small>'+_esc(l.sub)+'</small>':'')+'</div>'+(l.k==='prod'?'<div class="pos-q"><button data-p="qm" data-v="'+i+'" aria-label="Moins">−</button>'+l.q+'<button data-p="qp" data-v="'+i+'" aria-label="Plus">+</button></div>':'')+'<b class="pos-amt">'+(l.unit?_posMoney(l.unit*(l.q||1)):'inclus')+'</b><button class="pos-lnk" data-p="rm" data-v="'+i+'" aria-label="Retirer">✕</button></div>';}).join(''):'<p class="pos-mut">Ajoute un soin, un pack, une carte cadeau, un produit ou un montant.</p>')+
+    '<div class="pos-tot"><span>Total</span><span id="pos_total">'+_posMoney(T)+'</span></div>'+
+    (T?'<div class="pos-pays">'+POS_PAY.map(function(p){return '<button class="pos-pay'+(P.pay===p[0]?' on':'')+'" data-p="pay" data-m="'+p[0]+'">'+p[1]+'</button>';}).join('')+'</div>':'')+
+    (P.cl&&P.cl.email?'<label class="pos-mail"><input type="checkbox" id="pos_mail"'+(P.mail?' checked':'')+'> Envoyer les codes à '+_esc(P.cl.email)+'</label>':'')+
+    (needCl?'<div class="pos-err">Choisis ou crée une cliente : pack, carte cadeau ou séance ont besoin d\'une fiche.</div>':'')+
+    '<div id="pos_res" class="pos-err" style="display:none"></div><button class="btn gold pos-ok" id="pos_ok" data-p="ok"'+(!P.lines.length||needCl?' disabled':'')+'>'+(T?'Encaisser '+_posMoney(T):'Valider (séance de pack)')+'</button></div>';}
+function _posReqLines(){return window.__pos.lines.map(function(l){if(l.k==='gift')return {k:'gift',amount:l.unit/100,q:l.q||1};if(l.k==='free')return {k:'free',amount:l.unit/100,label:l.name,q:1};return {k:l.k,ref:l.ref,q:l.q||1};});}
+async function _posValidate(){var P=window.__pos,T=_posTotal(),btn=document.getElementById('pos_ok'),r=document.getElementById('pos_res');btn.disabled=true;btn.textContent='Enregistrement…';
+  var method=T?P.pay:'pack';
+  var j=await _stripeApi({action:'saleCreate',client:P.cl||{},lines:_posReqLines(),method:method,resaId:P.resaId,mail:!!(P.cl&&P.cl.email&&P.mail)});
+  if(!j||j.error||!j.ok){r.style.display='';r.textContent=(j&&j.error)||'Erreur';btn.disabled=false;btn.textContent=T?'Encaisser '+_posMoney(T):'Valider (séance de pack)';return;}
+  if(method==='stripe_qr'&&j.url){P.qr={id:j.sale.id,url:j.url,total:T,number:j.sale.number};_posDraw();_posQrPoll();return;}
+  P.done={total:T,method:method,number:j.sale.number,codes:j.sale.codes||[],cl:P.cl,mailed:!!(P.cl&&P.cl.email&&P.mail&&(j.sale.codes||[]).some(function(c){return c.kind!=='use';}))};_posDraw();}
+function _posQrLib(){if(window.qrcode)return Promise.resolve();if(window.__qrLib)return window.__qrLib;
+  window.__qrLib=new Promise(function(ok,ko){var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=ok;sc.onerror=function(){window.__qrLib=null;ko();};document.head.appendChild(sc);});return window.__qrLib;}
+function _posQrDraw(){var P=window.__pos;if(!P||!P.qr)return;var url=P.qr.url;
+  _posQrLib().then(function(){var box=document.getElementById('pos_qrimg');if(!box||!window.__pos||!window.__pos.qr||window.__pos.qr.url!==url)return;var q=qrcode(0,'M');q.addData(url);q.make();box.innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true});}).catch(function(){var box=document.getElementById('pos_qrimg');if(box)box.textContent='QR indisponible : utilisez le lien ci-dessous.';});}
+function _posQrPoll(){var P=window.__pos;if(!P||!P.qr)return;if(P.timer)clearInterval(P.timer);
+  P.timer=setInterval(async function(){var Q=window.__pos;if(!Q||!Q.qr||Q.busy){if(!Q||!Q.qr){clearInterval(P.timer);}return;}Q.busy=true;
+    var j=await _stripeApi({action:'saleStatus',id:Q.qr.id});Q.busy=false;if(window.__pos!==Q||!Q.qr)return;
+    if(j&&j.status==='paid'){clearInterval(Q.timer);Q.timer=null;Q.done={total:Q.qr.total,method:'stripe_qr',number:Q.qr.number,codes:j.codes||[],cl:Q.cl,mailed:!!(Q.cl&&Q.cl.email&&Q.mail&&(j.codes||[]).some(function(c){return c.kind!=='use';}))};Q.qr=null;_posDraw();return;}
+    if(j&&j.status==='cancelled'){clearInterval(Q.timer);Q.timer=null;Q.qr=null;_posDraw();var r=document.getElementById('pos_res');if(r){r.style.display='';r.textContent='Le lien de paiement a expiré. Relancez l\'encaissement.';}}},3000);}
+async function _posQrCancel(){var P=window.__pos;if(!P||!P.qr)return;var b=document.querySelector('#pos_qr [data-p="qrCancel"]');if(b){b.disabled=true;b.textContent='Annulation…';}
+  var j=await _stripeApi({action:'saleCancel',id:P.qr.id});if(window.__pos!==P)return;
+  if(j&&j.error&&/pay/i.test(j.error)){var st=document.getElementById('pos_qrst');if(st)st.textContent='Déjà payé : vérification…';return;}
+  if(P.timer){clearInterval(P.timer);P.timer=null;}P.qr=null;_posDraw();}
+function _posClick(e){var P=window.__pos;if(!P)return;if(e.target.id==='posModal'){_posClose();return;}
+  var b=e.target.closest('[data-p]');if(!b||b.disabled)return;var a=b.dataset.p,v=b.dataset.v;
+  if(a==='close')return _posClose();
+  if(a==='closeDone'){_posClose();loadResa();return;}
+  if(a==='again'){var keep=P.resaId;_posClose();loadResa();openPOS();return;}
+  if(a==='qrCancel')return _posQrCancel();
+  if(a==='clPick'){var c=(P._res||[])[+b.dataset.i];if(c){P.cl={name:c.name||'',email:c.email||'',phone:c.phone||''};_posCl();_posTk();}return;}
+  if(a==='clX'){P.cl=null;P.lines=P.lines.filter(function(l){return l.k!=='use';});_posCl();_posTk();return;}
+  if(a==='ncNew'){P.newCl=P.cq||'';_posCl();return;}
+  if(a==='ncX'){P.newCl=null;_posCl();return;}
+  if(a==='ncOk'){var n=document.getElementById('pos_ncN').value.trim();if(!n){document.getElementById('pos_ncN').focus();return;}P.cl={name:n,phone:document.getElementById('pos_ncT').value.trim(),email:document.getElementById('pos_ncE').value.trim()};P.newCl=null;_posCl();_posTk();return;}
+  if(a==='use'){var g=_posClientPacks().filter(function(x){return x.code===v;})[0];if(g){var it=(g.items||[])[0]||g.pack_name;P.lines.push({k:'use',ref:g.code,q:1,name:it,sub:'Séance du pack '+g.pack_name,unit:0});_posCl();_posTk();}return;}
+  if(a==='tab'){P.tab=b.dataset.t;_posTabs();_posCat();return;}
+  if(a==='cat'){P.cat=P.cat===v?'':v;_posCat();return;}
+  if(a==='svc'){var d=_posCarte().filter(function(x){return x.name===v;})[0];if(d)P.lines.push({k:'svc',ref:d.name,q:1,name:d.name,sub:(d.dur?d.dur+' min':''),unit:_posCents(d.price)});}
+  else if(a==='pack'){var p=((window.__resaCfg||{}).packs||[]).filter(function(x){return String(x.id)===v;})[0];if(p)P.lines.push({k:'pack',ref:String(p.id),q:1,name:p.name,sub:(parseInt(p.sessions,10)||1)+' séance(s) · valable '+(parseInt(p.months,10)||12)+' mois',unit:(parseInt(p.price,10)||0)*100});}
+  else if(a==='gift'){P.lines.push({k:'gift',q:1,name:'Carte cadeau',sub:'Valable 12 mois',unit:(+v)*100});}
+  else if(a==='prod'){var pr=((window.__resaCfg||{}).products||[]).filter(function(x){return String(x.id)===v;})[0];if(pr){var ex=P.lines.filter(function(l){return l.k==='prod'&&l.ref===v;})[0];if(ex)ex.q++;else P.lines.push({k:'prod',ref:v,q:1,name:pr.name,unit:(parseInt(pr.price,10)||0)*100});}}
+  else if(a==='free'){var lb=document.getElementById('pos_fl').value.trim()||'Montant libre',am=parseFloat(document.getElementById('pos_fa').value);if(!(am>0)){document.getElementById('pos_fa').focus();return;}P.lines.push({k:'free',q:1,name:lb,unit:Math.round(am*100)});document.getElementById('pos_fl').value='';document.getElementById('pos_fa').value='';}
+  else if(a==='qm'){var l=P.lines[+v];if(l.q>1)l.q--;else P.lines.splice(+v,1);}
+  else if(a==='qp'){P.lines[+v].q++;}
+  else if(a==='rm'){P.lines.splice(+v,1);_posCl();}
+  else if(a==='pay'){P.pay=b.dataset.m;}
+  else if(a==='ok'){_posValidate();return;}
+  _posTk();}
+function _posInput(e){var P=window.__pos;if(!P)return;if(e.target.id==='pos_cq'){P.cq=e.target.value;_posClRes();}if(e.target.id==='pos_sq'){P.sq=e.target.value;_posTiles();}}
+function _posChange(e){if(e.target.id==='pos_mail'&&window.__pos)window.__pos.mail=e.target.checked;}
+function _cdRange(){var d=new Date(),a=new Date(d.getFullYear(),d.getMonth(),d.getDate()),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return {from:a.toISOString(),to:b.toISOString(),label:a.toLocaleDateString(window.__loc||'fr-CH',{weekday:'long',day:'numeric',month:'long'})};}
+function _cdMeth(m){return (POS_PAY.filter(function(p){return p[0]===m;})[0]||['',m==='pack'?'Séance de pack':m])[1];}
+window.openCashDay=async function(){var m=document.getElementById('cashDay');
+  if(!m){m=document.createElement('div');m.id='cashDay';m.className='pos-modal';document.body.appendChild(m);
+    m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-a="x"]')){m.style.display='none';return;}if(e.target.closest('[data-a="close"]'))_cdClose();});}
+  var R=_cdRange();m.style.display='flex';m.innerHTML='<div class="pos-sheet cd-sheet"><div class="pos-h"><h3>Caisse du jour · '+_esc(R.label)+'</h3><button class="pos-x" data-a="x" aria-label="Fermer">✕</button></div><p class="pos-wait">Chargement…</p></div>';
+  var j=await _stripeApi({action:'saleList',from:R.from,to:R.to});var sh=m.querySelector('.cd-sheet');if(!sh)return;
+  if(!j||j.error){sh.lastChild.textContent=(j&&j.error)||'Erreur';return;}
+  var T=j.totals||{all:0,count:0},S=j.sales||[];
+  var tot=POS_PAY.concat([['pack','Séance de pack']]).filter(function(p){return T[p[0]];}).map(function(p){return '<div class="cd-t"><span>'+_esc(p[1])+'</span><b>'+_posMoney(T[p[0]])+'</b></div>';}).join('');
+  var rows=S.map(function(x){var t=new Date(x.paid_at||x.created_at);var hm=('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);var st=x.status==='paid'?'':' <em class="cd-st">'+(x.status==='pending'?'en attente':'annulé')+'</em>';
+    return '<tr class="'+(x.status==='paid'?'':'cd-off')+'"><td>'+hm+'</td><td>'+_esc(x.client_name||'—')+'<small>'+_esc((x.lines||[]).map(function(l){return l.name||'';}).join(', '))+'</small></td><td>'+_esc(_cdMeth(x.method))+st+'</td><td class="cd-n">'+_posMoney(x.total)+'</td></tr>';}).join('');
+  sh.innerHTML='<div class="pos-h"><h3>Caisse du jour · '+_esc(R.label)+'</h3><button class="pos-x" data-a="x" aria-label="Fermer">✕</button></div>'+
+    '<div class="cd-sum"><div class="cd-big"><span>Total encaissé</span><b id="cd_all">'+_posMoney(T.all||0)+'</b><small><span id="cd_count">'+(T.count||0)+'</span> ticket(s)</small></div><div class="cd-ts">'+(tot||'<p class="pos-wait">Aucun encaissement aujourd\'hui.</p>')+'</div></div>'+
+    (rows?'<table class="cd-tb"><tbody>'+rows+'</tbody></table>':'')+
+    '<div class="pos-row"><p id="cd_res" class="pos-wait"></p><button class="btn gold" data-a="close"'+(T.count?'':' disabled')+'>Clôturer la journée</button></div>';};
+async function _cdClose(){var b=document.querySelector('#cashDay [data-a="close"]'),r=document.getElementById('cd_res');if(!b||b.disabled)return;b.disabled=true;var R=_cdRange();
+  var j=await _stripeApi({action:'saleClose',from:R.from,to:R.to,label:R.label});
+  if(j&&j.ok){r.textContent=j.sent?'Journée clôturée : récapitulatif envoyé par e-mail.':'Journée clôturée (e-mail non envoyé : vérifiez l\'adresse du salon).';}else{b.disabled=false;r.textContent=(j&&j.error)||'Erreur';}}
 /* Agenda v2 : fiche cliente dans le détail du RDV (visites + packs actifs) */
 window._agClientCard=async function(x){var box=document.getElementById('rm_client');if(!box)return;
   var em=String(x.email||'').trim().toLowerCase(),nm=_nrNorm?_nrNorm(String(x.name||'').trim()):String(x.name||'').trim().toLowerCase();
@@ -3877,6 +4050,7 @@ window.openResaReal=function(id){
   if(beauty&&_agOn())_agClientCard(x);
   var tp=document.getElementById('rm_tablepick');if(tp){tp.style.display='none';tp.innerHTML='';}
   var acts=[];
+  if(beauty&&_agOn()&&x.status!=='cancelled'&&['paid','pack','member','voucher'].indexOf(x.pay_status||'')<0)acts.push('<button class="btn gold sm" data-a="agcash" style="flex:1 1 100%" onclick="document.getElementById(\'resaModal\').style.display=\'none\';openPOS({resaId:__resaId})">💳 Terminer &amp; encaisser</button>');
   if(x.status==='pending')acts.push('<button class="btn gold sm" style="flex:1;min-width:120px" onclick="resaConfirm()">✓ Confirmer</button>');
   if(x.status==='confirmed')acts.push('<button class="btn sm" style="flex:1;min-width:120px;background:var(--vert,#2E9E6B);color:#fff;border:none" onclick="resaArrive()">✓ Arrivée</button>');
   if(x.status==='arrived')acts.push('<button class="btn ghost sm" style="flex:1;min-width:120px" onclick="resaSetStatus(\'confirmed\')">↩ Annuler l\'arrivée</button>');
@@ -5750,13 +5924,86 @@ window.saveSite=async function(){
 "une séance sera décomptée":["one session will be deducted","se descontará una sesión"],
 "Vue":["View","Vista"],
 "Ouvrir son lien perso ↗":["Open her personal link ↗","Abrir su enlace personal ↗"],
-"Pas encore de lien perso · Configuration":["No personal link yet · Settings","Aún sin enlace personal · Configuración"]
+"Pas encore de lien perso · Configuration":["No personal link yet · Settings","Aún sin enlace personal · Configuración"],
+"Caisse du jour":["Today's till", "Caja del día"],
+"Encaisser":["Check out", "Cobrar"],
+"Cliente":["Client", "Clienta"],
+"+ Nouvelle cliente":["+ New client", "+ Nueva clienta"],
+"Passage sans fiche : encaisse sans cliente (sauf pack, carte cadeau ou séance).":["Walk-in: check out without a client (except packs, gift cards or pack sessions).", "Sin ficha: cobra sin clienta (salvo pack, tarjeta regalo o sesión)."],
+"Ajouter":["Add", "Añadir"],
+"Soins":["Treatments", "Tratamientos"],
+"Packs":["Packs", "Packs"],
+"Cartes cadeaux":["Gift cards", "Tarjetas regalo"],
+"Produits":["Products", "Productos"],
+"Montant libre":["Custom amount", "Importe libre"],
+"Ticket":["Ticket", "Ticket"],
+"Ajoute un soin, un pack, une carte cadeau, un produit ou un montant.":["Add a treatment, pack, gift card, product or amount.", "Añade un tratamiento, pack, tarjeta regalo, producto o importe."],
+"Valider (séance de pack)":["Confirm (pack session)", "Validar (sesión de pack)"],
+"Nom, téléphone ou e-mail…":["Name, phone or email…", "Nombre, teléfono o e-mail…"],
+"Rechercher un soin…":["Search a treatment…", "Buscar un tratamiento…"],
+"Retirer":["Remove", "Quitar"],
+"Carte cadeau":["Gift card", "Tarjeta regalo"],
+"Aucun produit (Paiements en ligne → Boutique).":["No products (Online payments → Shop).", "Ningún producto (Pagos online → Tienda)."],
+"Aucun pack (Paiements en ligne → Packs).":["No packs (Online payments → Packs).", "Ningún pack (Pagos online → Packs)."],
+"Aucun soin trouvé.":["No treatment found.", "Ningún tratamiento encontrado."],
+"Libellé":["Label", "Concepto"],
+"Montant CHF":["Amount CHF", "Importe CHF"],
+"Ajouter au ticket":["Add to ticket", "Añadir al ticket"],
+"ex. Supplément huile":["e.g. Oil supplement", "ej. Suplemento aceite"],
+"Valable 12 mois":["Valid 12 months", "Válida 12 meses"],
+"QR Stripe":["Stripe QR", "QR Stripe"],
+"Espèces":["Cash", "Efectivo"],
+"Carte (terminal)":["Card (terminal)", "Tarjeta (terminal)"],
+"Offert":["Free", "Gratis"],
+"Choisis ou crée une cliente : pack, carte cadeau ou séance ont besoin d'une fiche.":["Pick or create a client: packs, gift cards and pack sessions need a client card.", "Elige o crea una clienta: pack, tarjeta regalo o sesión necesitan ficha."],
+"Changer":["Change", "Cambiar"],
+"Packs et abonnements":["Packs & memberships", "Packs y abonos"],
+"Utiliser 1 séance":["Use 1 session", "Usar 1 sesión"],
+"inclus":["included", "incluido"],
+"Séance de pack":["Pack session", "Sesión de pack"],
+"Validé · séance de pack":["Confirmed · pack session", "Validado · sesión de pack"],
+"Nouveau ticket":["New ticket", "Nuevo ticket"],
+"Retour à l'agenda":["Back to calendar", "Volver a la agenda"],
+"Retour":["Back", "Volver"],
+"Créer la fiche":["Create client", "Crear ficha"],
+"Prénom Nom":["First Last name", "Nombre Apellido"],
+"E-mail (reçoit les codes)":["Email (receives the codes)", "E-mail (recibe los códigos)"],
+"La cliente scanne le code avec son téléphone (carte, Apple Pay, TWINT si activé).":["The client scans the code with her phone (card, Apple Pay, TWINT if enabled).", "La clienta escanea el código con su móvil (tarjeta, Apple Pay, TWINT si está activado)."],
+"Ouvrir le lien de paiement":["Open the payment link", "Abrir el enlace de pago"],
+"En attente du paiement…":["Waiting for payment…", "Esperando el pago…"],
+"Annuler le QR":["Cancel QR", "Cancelar QR"],
+"Annulation…":["Cancelling…", "Cancelando…"],
+"Déjà payé : vérification…":["Already paid: checking…", "Ya pagado: comprobando…"],
+"QR indisponible : utilisez le lien ci-dessous.":["QR unavailable: use the link below.", "QR no disponible: usa el enlace de abajo."],
+"Le lien de paiement a expiré. Relancez l'encaissement.":["The payment link expired. Start the checkout again.", "El enlace de pago ha caducado. Vuelve a cobrar."],
+"Total encaissé":["Total taken", "Total cobrado"],
+"ticket(s)":["ticket(s)", "ticket(s)"],
+"Aucun encaissement aujourd'hui.":["No payments today.", "Ningún cobro hoy."],
+"annulé":["cancelled", "cancelado"],
+"Clôturer la journée":["Close the day", "Cerrar el día"],
+"Journée clôturée : récapitulatif envoyé par e-mail.":["Day closed: summary sent by email.", "Día cerrado: resumen enviado por e-mail."],
+"Journée clôturée (e-mail non envoyé : vérifiez l'adresse du salon).":["Day closed (email not sent: check the salon address).", "Día cerrado (e-mail no enviado: revisa la dirección del salón)."],
+"Erreur":["Error", "Error"],
+"💳 Terminer & encaisser":["💳 Finish & check out", "💳 Terminar y cobrar"],
+"🎟 Régler avec un pack":["🎟 Pay with a pack", "🎟 Pagar con un pack"],
+"✨ Sur mesure":["✨ Custom", "✨ A medida"],
+"Précédent":["Previous", "Anterior"],
+"Suivant":["Next", "Siguiente"]
   };
   var mo=null;
   function skip(el){return !el||el.closest&&(el.closest('script,style,svg,[data-i18n-skip],option,optgroup,.pill-opt,[data-group],[data-val]'));}
   function has(v){if(!v)return false;var s=v.trim();return !!s&&/[A-Za-zÀ-ÿ]/.test(s);}
   var DAYS={"Lundi":["Monday","Lunes"],"Mardi":["Tuesday","Martes"],"Mercredi":["Wednesday","Miércoles"],"Jeudi":["Thursday","Jueves"],"Vendredi":["Friday","Viernes"],"Samedi":["Saturday","Sábado"],"Dimanche":["Sunday","Domingo"]};
   var R=[
+    [/^Encaisser (CHF .+)$/,"Check out $1","Cobrar $1"],
+    [/^Encaissé (CHF .+)$/,"Paid $1","Cobrado $1"],
+    [/^Carte cadeau (CHF .+)$/,"Gift card $1","Tarjeta regalo $1"],
+    [/^Caisse du jour · (.+)$/,"Today's till · $1","Caja del día · $1"],
+    [/^\+ Nouvelle cliente « (.+) »$/,"+ New client “$1”","+ Nueva clienta «$1»"],
+    [/^(\d+) séance\(s\) · (\d+) mois$/,"$1 session(s) · $2 months","$1 sesión(es) · $2 meses"],
+    [/^Séance du pack (.+)$/,"Pack session $1","Sesión del pack $1"],
+    [/^Envoyer les codes à (.+)$/,"Send the codes to $1","Enviar los códigos a $1"],
+    [/^Codes envoyés à (.+)\.$/,"Codes sent to $1.","Códigos enviados a $1."],
     [/^1 rendez-vous$/,"1 appointment","1 cita"],
     [/^(\d+) rendez-vous$/,"$1 appointments","$1 citas"],
     [/^Semaine du (.+)$/,"Week of $1","Semana del $1"],
