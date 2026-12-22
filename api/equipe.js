@@ -239,10 +239,11 @@ module.exports = async function handler(req, res) {
   const lim = new Date(zonedToUtc(today, "00:00", tz).getTime() + 7 * 86400000).toISOString().slice(0, 10);
   if (d < today || d > lim) d = today;
 
-  let stR = await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name,absences&order=sort.asc");
+  let stR = await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name,absences,photo_url&order=sort.asc");
+  if (!stR.ok) stR = await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name,absences&order=sort.asc");
   if (!stR.ok) stR = await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name&order=sort.asc");
   // Absences visibles par toute l'équipe (qui est là aujourd'hui ?) : plages + motif, 30 jours autour
-  const staff = (stR.data || []).map(function (s) { return { id: String(s.id), name: s.name, absences: cleanAbs(s.absences).filter(function (a) { return Date.parse(a.to) > Date.now() - 86400000 && Date.parse(a.from) < Date.now() + 45 * 86400000; }).map(function (a) { return { id: a.id, from: a.from, to: a.to, reason: a.reason, by: a.by || "owner" }; }) }; });
+  const staff = (stR.data || []).map(function (s) { return { id: String(s.id), name: s.name, photo: s.photo_url || null, absences: cleanAbs(s.absences).filter(function (a) { return Date.parse(a.to) > Date.now() - 86400000 && Date.parse(a.from) < Date.now() + 45 * 86400000; }).map(function (a) { return { id: a.id, from: a.from, to: a.to, reason: a.reason, by: a.by || "owner" }; }) }; });
   const rooms = (Array.isArray(cfg.rooms) ? cfg.rooms : []).filter(function (r) { return r && r.id; }).map(function (r) { return { id: String(r.id), name: r.name || r.id }; });
 
   const s0 = zonedToUtc(d, "00:00", tz), s1 = new Date(s0.getTime() + 24 * 3600000);
