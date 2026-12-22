@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Merci</title>
+<link rel="icon" href="/favicon-64.png">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F7F2EA;--ink:#1E1A16;--muted:#8C8273;--line:#EAE1D3;--dark:#2E4636;--vert:#2E9E6B;--rouge:#C9564F}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:48px 16px;line-height:1.55;text-align:center}
+  .card{max-width:420px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:34px 24px;box-shadow:0 14px 40px rgba(30,26,22,.07)}
+  .ok{width:64px;height:64px;border-radius:50%;background:var(--vert);color:#fff;font-size:32px;display:grid;place-items:center;margin:0 auto 12px}
+  .ok.no{background:var(--rouge)}
+  h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:30px;margin:4px 0 8px}
+  p{color:var(--muted);margin:0}
+</style>
+</head>
+<body>
+<div class="card"><div class="ok" id="ic">✓</div><h1 id="t">Paiement reçu, merci !</h1><p id="s">Vous pouvez fermer cette page.</p></div>
+<script>
+(function(){var q=new URLSearchParams(location.search),en=/^en/i.test(navigator.language||'');
+  var no=q.get('cancelled')==='1';
+  if(no){document.getElementById('ic').textContent='×';document.getElementById('ic').className='ok no';}
+  document.getElementById('t').textContent=no?(en?'Payment not completed':'Paiement non effectué'):(en?'Payment received, thank you!':'Paiement reçu, merci !');
+  document.getElementById('s').textContent=no?(en?'You can scan the code again at the counter.':'Vous pouvez rescanner le code au comptoir.'):(en?'You can close this page.':'Vous pouvez fermer cette page.');
+})();
+</script>
+</body>
+</html>
