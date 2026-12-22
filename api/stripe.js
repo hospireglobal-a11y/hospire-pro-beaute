@@ -529,7 +529,18 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: true, url: ss.data.url });
   }
 
+  // ---------- Praticienne (lien perso, sans mot de passe) : encaisser SES rendez-vous, voir SA journée, rien d'autre ----------
+  let ME = null;
+  if (!b.token && b.st) {
+    if (cfg.ui !== "v2" || cfg.staffTill === false) return json(res, 403, { error: "L'encaissement par l'équipe est désactivé" });
+    const tk = Buffer.from(String(b.st)), sr = tk.length < 16 ? { ok: false } : await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&active=eq.true&select=id,name,token");
+    const f = (sr.ok && Array.isArray(sr.data) ? sr.data : []).filter(function (x) { const t = Buffer.from(String(x.token || "")); return t.length === tk.length && crypto.timingSafeEqual(t, tk); })[0];
+    if (!f) return json(res, 403, { error: "Lien invalide" });
+    if (["staffTill", "staffDay", "saleCreate", "clubStart", "saleStatus", "saleCancel"].indexOf(action) < 0) return json(res, 403, { error: "Réservé à la responsable" });
+    ME = { id: String(f.id), name: f.name }; b._email = "staff:" + ME.id;
+  }
   // ---------- Propriétaire ----------
+  if (!ME) {
   if (!b.token) return json(res, 401, { error: "Session requise" });
   try {
     const ur = await fetch(URL_ + "/auth/v1/user", { headers: { apikey: KEY, Authorization: "Bearer " + b.token } });
@@ -539,6 +550,7 @@ module.exports = async function handler(req, res) {
     if (meta.admin !== true && String(meta.blogId || "") !== blogId) return json(res, 403, { error: "Accès refusé pour cette marque" });
     b._email = u.email || "";
   } catch (e) { return json(res, 401, { error: "Auth invalide" }); }
+  }
   if (!S.configured()) return json(res, 500, { error: "Stripe n'est pas configuré côté .HOSPIRE (STRIPE_SECRET_KEY)." });
 
   async function saveEc(set) {
@@ -823,7 +835,105 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: true, card: Object.assign({}, x, { bon: bon }) });
   }
   // ---------- Caisse (tickets au comptoir) : prix recalculés ici, effets appliqués une seule fois ----------
-  async function salePrice(lines) {
+  async function staffRows() { const r = await sb(URL_, KEY, "resa_staff?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,name,active&order=sort.asc"); return r.ok && Array.isArray(r.data) ? r.data.map(function (x) { return { id: String(x.id), name: x.name, active: x.active !== false }; }) : []; }
+  // RDV à encaisser : existe, pas déjà réglé ; pour une praticienne : le sien, aujourd'hui, non annulé
+  async function saleResa(id) {
+    id = String(id || "").trim();
+    const r = id ? await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(id) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*") : null;
+    const x = r && r.ok && Array.isArray(r.data) && r.data[0];
+    if (!x) return ME ? { code: 403, error: "Rendez-vous introuvable" } : { x: null };
+    if (ME) {
+      if (x.staff_pending || [x.staff_id, x.staff2_id].map(String).indexOf(ME.id) < 0) return { code: 403, error: "Ce rendez-vous n'est pas le tien" };
+      if (x.status === "cancelled" || x.status === "noshow") return { code: 400, error: "Ce rendez-vous est annulé" };
+      if (Date.parse(x.date_time) > Date.now() + 18 * 36e5) return { code: 400, error: "Ce rendez-vous n'est pas aujourd'hui" };
+    }
+    if (["paid", "pack", "voucher"].indexOf(x.pay_status || "") >= 0) return { code: 400, error: "Ce rendez-vous est déjà réglé" };
+    return { x: x };
+  }
+  // un QR resté ouvert pour ce RDV : payé → on s'arrête ; sinon annulé avant d'encaisser autrement
+  async function saleOpenQr(resaId) {
+    const r = await sb(URL_, KEY, "sales?blog_id=eq." + encodeURIComponent(blogId) + "&resa_id=eq." + encodeURIComponent(resaId) + "&status=eq.pending&select=*");
+    for (const o of (r.ok && Array.isArray(r.data) ? r.data : [])) {
+      if (o.stripe_session && ACCT) {
+        const cs = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(o.stripe_session), null, { account: ACCT });
+        if (cs.ok && cs.data.payment_status === "paid") { await finalize(URL_, KEY, ACCT, cs.data); return "La cliente vient de payer par QR"; }
+        await S.call("POST", "/v1/checkout/sessions/" + encodeURIComponent(o.stripe_session) + "/expire", {}, { account: ACCT });
+      }
+      await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(o.id) + "&status=eq.pending", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }) });
+    }
+    return "";
+  }
+  function saleCredits(x) {
+    if (!x || ["paid", "pack", "member", "voucher"].indexOf(x.pay_status || "") >= 0) return [];
+    const n = function (v) { return Math.max(0, parseInt(v, 10) || 0); }, out = [];
+    const add = function (name, v) { if (v > 0) out.push({ k: "credit", name: name, unit: -v }); };
+    if (x.pay_status === "deposit") add("Acompte déjà payé", n(x.pay_amount) - n(x.refund_amount));
+    add("Carte cadeau déjà utilisée", n(x.gift_amount)); add("Code promo" + (x.promo_code ? " " + x.promo_code : ""), n(x.promo_amount)); add("Remise Privilege Club", n(x.member_off));
+    return out;
+  }
+  function clientPacks(rows, x) {
+    const em = nkey(x.email), nm = nkey(x.name);
+    return (rows || []).filter(function (p) { return p.status === "active" && p.left > 0 && !(p.expires_at && Date.parse(p.expires_at) < Date.now()) && ((em && nkey(p.buyer_email) === em) || (nm && nkey(p.buyer_name) === nm)); });
+  }
+  async function packsOf(x) { const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&status=eq.active&select=*&limit=1000"); return clientPacks(g.ok && Array.isArray(g.data) ? g.data : [], x); }
+  // qui a fait quoi : soin du RDV → ses praticiennes (duo : les deux) ; soin ajouté par une praticienne → elle ; pack, produit, carte, abonnement → qui encaisse
+  function attribute(lines, x, ticketStaff) {
+    const rs = x && !x.staff_pending ? [x.staff_id, x.staff2_id].filter(Boolean).map(String) : [], base = ticketStaff.length ? ticketStaff : rs;
+    const own = x ? String(x.service || "").split(" + ").map(nkey) : [];
+    return lines.map(function (l) {
+      const o = Object.assign({}, l);
+      if (l.k === "svc" || l.k === "use" || l.k === "free" || l.k === "credit") o.staff = ME && l.k === "svc" && own.indexOf(nkey(l.ref)) < 0 ? [ME.id] : base;
+      else { if (l.first) o.staff = base; if (ME) o.by = ME.id; }
+      return o;
+    });
+  }
+  // journée : total encaissé + ce que chaque praticienne a fait (duo partagé en deux), RDV réglés en ligne compris, RDV restant à encaisser
+  async function dayReport(from, to) {
+    const rg = "&created_at=gte." + encodeURIComponent(from) + "&created_at=lt." + encodeURIComponent(to);
+    const g = await sb(URL_, KEY, "sales?blog_id=eq." + encodeURIComponent(blogId) + rg + "&select=*&order=created_at.desc&limit=500");
+    const list = g.ok && Array.isArray(g.data) ? g.data : [], st = await staffRows();
+    const rr = await sb(URL_, KEY, "reservations?blog_id=eq." + encodeURIComponent(blogId) + "&date_time=gte." + encodeURIComponent(from) + "&date_time=lt." + encodeURIComponent(to) + "&select=*&order=date_time.asc&limit=500");
+    const resas = (rr.ok && Array.isArray(rr.data) ? rr.data : []).filter(function (x) { return ["cancelled", "noshow", "awaiting_payment"].indexOf(x.status || "") < 0; });
+    const totals = { cash: 0, twint: 0, card: 0, free: 0, stripe_qr: 0, pack: 0, all: 0, count: 0 }, S0 = {}, RS = {};
+    const box = function (id) { id = id && st.some(function (s) { return s.id === id; }) ? id : ""; return S0[id] = S0[id] || { id: id || null, name: id ? st.filter(function (s) { return s.id === id; })[0].name : "", total: 0, done: 0, methods: {}, items: [] }; };
+    const perf = function (x) { return x && !x.staff_pending ? [x.staff_id, x.staff2_id].filter(Boolean).map(String) : []; };
+    resas.forEach(function (x) { RS[x.id] = x; }); const sold = {};
+    list.forEach(function (x) {
+      if (x.status !== "paid") return; const fr = x.method === "free";
+      totals[x.method] = (totals[x.method] || 0) + (x.total || 0); if (!fr) totals.all += (x.total || 0); totals.count++; if (x.resa_id) sold[x.resa_id] = 1;
+      const put = function (ids, name, amt, k, done, tag) { const L1 = ids.length ? ids : [""], n = L1.length, part = Math.trunc(amt / n); L1.forEach(function (id, i) { const a = i ? part : amt - part * (n - 1), o = box(id); if (!fr) { o.total += a; if (a) o.methods[x.method] = (o.methods[x.method] || 0) + a; } if (done) o.done++; o.items.push({ name: name, amount: fr ? 0 : a, client: x.client_name || "", at: x.paid_at || x.created_at, method: x.method, k: k, tag: fr ? "free" : (tag || ""), duo: n > 1 }); }); };
+      (x.lines || []).forEach(function (l) {
+        const doer = l.staff || (x.resa_id ? perf(RS[x.resa_id]) : []), isSvc = l.k === "svc" || l.k === "use" || l.k === "free" || l.k === "credit";
+        put(isSvc ? doer : (l.by ? [l.by] : [""]), (l.q > 1 ? l.q + "× " : "") + l.name, l.total != null ? l.total : (l.unit || 0) * (l.q || 1), l.k, l.k === "svc" || l.k === "use", l.k === "use" ? "pack" : "");
+        if (l.first) put(doer, l.first, 0, "first", true, l.k === "club" ? "member" : "pack");
+      });
+    });
+    const open = [];
+    resas.forEach(function (x) {
+      if (sold[x.id] || Date.parse(x.date_time) > Date.now()) return; const ps = x.pay_status || "";
+      if (["paid", "pack", "member", "voucher"].indexOf(ps) >= 0) { const who = perf(x); (who.length ? who : [""]).forEach(function (id) { const o = box(id); o.done++; o.items.push({ name: x.service || "", amount: 0, client: x.name || "", at: x.date_time, method: "", k: "done", tag: ps, duo: who.length > 1 }); }); }
+      else open.push({ id: x.id, client: x.name || "", service: x.service || "", at: x.date_time, staff: perf(x) });
+    });
+    const order = st.map(function (s) { return s.id; }), byStaff = Object.keys(S0).map(function (k) { S0[k].items.sort(function (a, c) { return a.at < c.at ? -1 : 1; }); return S0[k]; }).sort(function (a, c) { return (a.id ? order.indexOf(a.id) : 999) - (c.id ? order.indexOf(c.id) : 999); });
+    open.forEach(function (o) { o.names = o.staff.map(function (id) { return (st.filter(function (s) { return s.id === id; })[0] || {}).name; }).filter(Boolean).join(" + "); });
+    return { list: list, totals: totals, byStaff: byStaff, open: open };
+  }
+  if (action === "staffTill") {
+    const R = await saleResa(b.resaId); if (R.error) return json(res, R.code, { error: R.error }); const x = R.x, carte = await carteItems();
+    const names = String(x.service || "").split(" + ").map(function (n) { return n.trim(); }).filter(Boolean), lines = [], noPrice = [];
+    names.forEach(function (n) { const d = carte.filter(function (c) { return c && nkey(c.name) === nkey(n); })[0], c = d ? S.cents(d.price) : null; if (d && c) lines.push({ k: "svc", ref: d.name, name: d.name, unit: c }); else noPrice.push(n); });
+    const em = nkey(x.email), mr = em ? await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.ended&select=email,club_name&limit=5000") : null;
+    const mb = mr && mr.ok && Array.isArray(mr.data) ? mr.data.filter(function (m) { return nkey(m.email) === em; })[0] : null;
+    return json(res, 200, { ok: true, client: x.name || "", hasEmail: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(x.email || "").trim()), at: x.date_time, lines: lines, noPrice: noPrice, credits: saleCredits(x), member: mb ? mb.club_name : "",
+      packs: (await packsOf(x)).map(function (p) { return { id: String(p.id), name: p.pack_name, left: p.left, sessions: p.sessions, items: Array.isArray(p.items) ? p.items : [] }; }), qr: ENABLED,
+      catalog: { svc: carte.filter(function (d) { return d && d.name && !d.off && S.cents(d.price) > 0; }).map(function (d) { return { name: d.name, menu: d.menu || "", unit: S.cents(d.price) }; }), packs: PACKS.filter(function (p) { return !p.off && parseInt(p.price, 10) > 0; }).map(pubPack), clubs: ENABLED ? CLUBS.filter(function (c) { return !c.off && parseInt(c.price, 10) > 0; }).map(pubClub) : [], products: PRODUCTS.filter(function (p) { return !p.off && parseInt(p.price, 10) > 0; }).map(pubProduct) } });
+  }
+  if (action === "staffDay") {
+    const f = Date.parse(b.from), t = Date.parse(b.to); if (isNaN(f) || isNaN(t) || t <= f || t - f > 2 * 864e5) return json(res, 400, { error: "Jour invalide" });
+    const D = await dayReport(new Date(f).toISOString(), new Date(t).toISOString()), m = D.byStaff.filter(function (x) { return x.id === ME.id; })[0] || { id: ME.id, name: ME.name, total: 0, done: 0, methods: {}, items: [] };
+    return json(res, 200, { ok: true, me: m, open: D.open.filter(function (o) { return o.staff.indexOf(ME.id) >= 0; }).map(function (o) { return { id: o.id, client: o.client, service: o.service, at: o.at }; }) });
+  }
+  async function salePrice(lines, x) {
     const L0 = Array.isArray(lines) ? lines.slice(0, 40) : [];
     if (!L0.length) return { error: "Ticket vide" };
     const carte = await carteItems(); const out = []; let total = 0;
@@ -831,28 +941,35 @@ module.exports = async function handler(req, res) {
       const k = String(l && l.k || ""), q = Math.min(99, Math.max(1, parseInt(l && l.q, 10) || 1));
       let name = "", unit = 0, first = "", ref = String(l && l.ref || "");
       if (k === "svc") { const d = carte.filter(function (x) { return x && nkey(x.name) === nkey(ref); })[0]; const c = d ? S.cents(d.price) : null; if (!d || c == null) return { error: "Soin introuvable ou sans prix : " + ref }; name = d.name; unit = c; }
-      else if (k === "pack") { const p = PACKS.filter(function (x) { return String(x.id) === ref; })[0]; if (!p) return { error: "Pack introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100;
+      else if (k === "pack") { const p = PACKS.filter(function (x) { return String(x.id) === ref && !(ME && x.off); })[0]; if (!p) return { error: "Pack introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100;
         // 1re séance faite tout de suite (RDV créé avec le pack ou soin déjà sur le ticket) : décomptée au paiement
         const fs = String(l.first || "").trim(); if (fs) { const its = Array.isArray(p.items) ? p.items : []; if (its.length ? !its.some(function (n) { return nkey(n) === nkey(fs); }) : !carte.some(function (x) { return x && nkey(x.name) === nkey(fs); })) return { error: "Ce soin n'est pas inclus dans le pack : " + fs }; first = fs.slice(0, 120); } }
       else if (k === "gift") { const a = Math.round((parseFloat(l.amount) || 0) * 100); if (!(a >= 100) || a > 500000) return { error: "Montant de carte cadeau invalide" }; name = "Carte cadeau"; unit = a; }
       else if (k === "prod") { const p = PRODUCTS.filter(function (x) { return String(x.id) === ref; })[0]; if (!p) return { error: "Produit introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100; }
-      else if (k === "free") { const a = Math.round((parseFloat(l.amount) || 0) * 100); if (!(a > 0) || a > 1000000) return { error: "Montant invalide" }; name = String(l.label || "Montant libre").slice(0, 80); unit = a; }
-      else if (k === "use") { const pk = await packRow(ref); if (!pk) return { error: "Pack introuvable, épuisé ou expiré : " + ref }; if (q > pk.left) return { error: "Plus assez de séances sur ce pack" }; name = "Séance · " + pk.pack_name; unit = 0; ref = pk.code; }
+      else if (k === "free") { if (ME) return { code: 403, error: "Montant libre : réservé à la responsable" }; const a = Math.round((parseFloat(l.amount) || 0) * 100); if (!(a > 0) || a > 1000000) return { error: "Montant invalide" }; name = String(l.label || "Montant libre").slice(0, 80); unit = a; }
+      else if (k === "use") { let pk = null; if (ME) pk = (await packsOf(x || {})).filter(function (p) { return String(p.id) === ref; })[0] || null; else pk = await packRow(ref); if (!pk) return { error: "Pack introuvable, épuisé ou expiré" + (ME ? "" : " : " + ref) }; if (q > pk.left) return { error: "Plus assez de séances sur ce pack" }; const sv = l.svc ? carte.filter(function (c) { return c && nkey(c.name) === nkey(l.svc); })[0] : null; name = sv ? sv.name + " · séance " + pk.pack_name : "Séance · " + pk.pack_name; unit = 0; ref = pk.code; }
       else return { error: "Ligne inconnue" };
       out.push(Object.assign({ k: k, ref: ref, name: name, q: q, unit: unit, total: unit * q }, first ? { first: first } : {})); total += unit * q;
     }
+    // déjà payé ou accordé à la réservation (acompte, promo, remise) : déduit du ticket, jamais sous zéro
+    saleCredits(x).forEach(function (c) { const v = Math.min(total, -c.unit); if (v > 0) { out.push({ k: "credit", ref: "", name: c.name, q: 1, unit: -v, total: -v }); total -= v; } });
     return { lines: out, total: total };
   }
   if (action === "saleCreate") {
     const method = String(b.method || "");
     if (["cash", "twint", "card", "free", "stripe_qr", "pack"].indexOf(method) < 0) return json(res, 400, { error: "Moyen de paiement inconnu" });
-    const pr = await salePrice(b.lines); if (pr.error) return json(res, 400, { error: pr.error });
-    const cl = b.client || {}, cname = String(cl.name || "").trim().slice(0, 80), cemail = String(cl.email || "").trim().slice(0, 120), cphone = String(cl.phone || "").trim().slice(0, 40);
+    if (ME && method === "free") return json(res, 403, { error: "« Offert » : réservé à la responsable" });
+    const R = await saleResa(b.resaId); if (R.error) return json(res, R.code, { error: R.error }); const x = R.x, resaId = x ? x.id : null;
+    const pr = await salePrice(b.lines, x); if (pr.error) return json(res, pr.code || 400, { error: pr.error });
+    if (b.expect != null && Math.round(+b.expect) !== pr.total) return json(res, 409, { code: "price", total: pr.total, error: "Le total a changé : " + S.chf(pr.total) + ". Vérifie le ticket." });
+    const known = await staffRows(), ts = ME ? [] : (Array.isArray(b.staff) ? b.staff : []).map(String).filter(function (id) { return known.some(function (s) { return s.id === id; }); }).slice(0, 2);
+    pr.lines = attribute(pr.lines, x, ts);
+    // praticienne : la cliente est celle du RDV (elle peut seulement compléter un e-mail manquant)
+    const cl = ME ? { name: x.name, email: String(x.email || "").trim() || b.email, phone: x.phone } : (b.client || {}), cname = String(cl.name || "").trim().slice(0, 80), cemail = String(cl.email || "").trim().slice(0, 120), cphone = String(cl.phone || "").trim().slice(0, 40);
     if (cemail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cemail)) return json(res, 400, { error: "E-mail invalide" });
     if (!cname && pr.lines.some(function (l) { return l.k === "pack" || l.k === "gift" || l.k === "use"; })) return json(res, 400, { error: "Choisis ou crée une cliente (pack, carte cadeau ou séance)" });
-    let m2 = method; if (pr.total === 0) m2 = "pack"; else if (method === "pack") return json(res, 400, { error: "Choisis un moyen de paiement" });
-    let resaId = String(b.resaId || "").trim() || null;
-    if (resaId) { const rr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id"); if (!(rr.ok && rr.data && rr.data[0])) resaId = null; }
+    let m2 = method; if (pr.total === 0) m2 = pr.lines.some(function (l) { return l.k === "use"; }) ? "pack" : "free"; else if (method === "pack") return json(res, 400, { error: "Choisis un moyen de paiement" });
+    if (resaId) { const oq = await saleOpenQr(resaId); if (oq) return json(res, 400, { error: oq, paid: true }); }
     if (m2 === "stripe_qr" && (!ENABLED || !ACCT)) return json(res, 400, { error: "Stripe n'est pas connecté pour cet institut." });
     const now = new Date().toISOString();
     const row = { blog_id: blogId, number: saleNumber(), client_name: cname || null, client_email: cemail || null, client_phone: cphone || null, lines: pr.lines, total: pr.total, method: m2, status: m2 === "stripe_qr" ? "pending" : "paid", resa_id: resaId, paid_at: m2 === "stripe_qr" ? null : now, codes: [], created_by: b._email || null, updated_at: now, mail: undefined };
@@ -871,25 +988,27 @@ module.exports = async function handler(req, res) {
       return json(res, 200, { ok: true, sale: { id: sale.id, number: sale.number, total: sale.total, status: "pending", codes: [] }, url: ss.data.url });
     }
     const fx = await applySale(URL_, KEY, blogId, cfg, sale, { mail: !!b.mail });
-    return json(res, 200, { ok: true, sale: { id: sale.id, number: sale.number, total: sale.total, status: "paid", method: m2, codes: fx.codes } });
+    return json(res, 200, { ok: true, sale: { id: sale.id, number: sale.number, total: sale.total, status: "paid", method: m2, codes: ME ? fx.codes.map(function (c) { return c.kind === "use" ? { kind: c.kind, label: c.label } : c; }) : fx.codes } });
   }
   if (action === "clubStart") {
     // Abonnement vendu au salon : QR vers un Checkout Stripe récurrent (la carte de la cliente est débitée chaque mois)
     if (!ENABLED) return json(res, 400, { error: "Stripe n'est pas connecté pour cet institut." });
     const cl = CLUBS.filter(function (c) { return String(c.id) === String(b.clubId); }).map(pubClub)[0]; if (!cl || !(cl.price > 0)) return json(res, 400, { error: "Abonnement introuvable" });
-    const c = b.client || {}, name = String(c.name || "").trim().slice(0, 80), email = String(c.email || "").trim().slice(0, 120), phone = String(c.phone || "").trim().slice(0, 40);
+    let x = null; if (ME || b.resaId) { const R = await saleResa(b.resaId); if (R.error) return json(res, R.code, { error: R.error }); x = R.x; }
+    const c = ME ? { name: x.name, email: String(x.email || "").trim() || b.email, phone: x.phone } : (b.client || {}), name = String(c.name || "").trim().slice(0, 80), email = String(c.email || "").trim().slice(0, 120), phone = String(c.phone || "").trim().slice(0, 40);
     if (!name) return json(res, 400, { error: "Choisis ou crée une cliente" });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "L'abonnement demande l'e-mail de la cliente" });
     if (!b.terms) return json(res, 400, { error: "La cliente doit accepter les conditions de l'abonnement" });
     const ex = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.ended&select=number,club_name,email&limit=5000");
     const dup = (ex.ok && Array.isArray(ex.data) ? ex.data : []).filter(function (m) { return String(m.email || "").toLowerCase().trim() === email.toLowerCase(); })[0];
     if (dup) return json(res, 400, { error: "Déjà membre : " + dup.club_name + " · " + dup.number });
-    let resaId = String(b.resaId || "").trim() || null;
-    if (resaId) { const rr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id"); if (!(rr.ok && rr.data && rr.data[0])) resaId = null; }
+    const resaId = x ? x.id : null, first = String(b.first || "").slice(0, 120);
+    if (resaId) { const oq = await saleOpenQr(resaId); if (oq) return json(res, 400, { error: oq, paid: true }); }
+    const line = attribute([Object.assign({ k: "club", ref: cl.id, name: cl.name + " · 1er mois", q: 1, unit: cl.price * 100, total: cl.price * 100, terms_at: new Date().toISOString() }, first ? { first: first } : {})], x, []);
     const now = new Date().toISOString(), unit = cl.price * 100;
-    const ins = await sb(URL_, KEY, "sales", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ blog_id: blogId, number: saleNumber(), client_name: name, client_email: email, client_phone: phone || null, lines: [{ k: "club", ref: cl.id, name: cl.name + " · 1er mois", q: 1, unit: unit, total: unit, terms_at: now }], total: unit, method: "stripe_qr", status: "pending", resa_id: resaId, paid_at: null, codes: [], created_by: b._email || null, updated_at: now }) });
+    const ins = await sb(URL_, KEY, "sales", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ blog_id: blogId, number: saleNumber(), client_name: name, client_email: email, client_phone: phone || null, lines: line, total: unit, method: "stripe_qr", status: "pending", resa_id: resaId, paid_at: null, codes: [], created_by: b._email || null, updated_at: now }) });
     const sale = ins.ok && Array.isArray(ins.data) && ins.data[0]; if (!sale) return json(res, 500, { error: "Ticket non enregistré" });
-    const meta = { kind: "club", blog: blogId, lang: lang, clubId: cl.id, name: name, phone: phone, bday: "", sale: sale.id, resa: resaId || "", first: String(b.first || "").slice(0, 120) };
+    const meta = { kind: "club", blog: blogId, lang: lang, clubId: cl.id, name: name, phone: phone, bday: "", sale: sale.id, resa: resaId || "", first: first };
     const back = BASE_URL + "/merci.html?b=" + encodeURIComponent(blogId), en = lang === "en";
     const ss = await S.call("POST", "/v1/checkout/sessions", { mode: "subscription", customer_email: email, locale: lang, metadata: meta,
       line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: unit, recurring: { interval: "month" }, product_data: { name: (cl.name + " · " + brand).slice(0, 120), description: (en ? "Monthly membership · minimum " : "Abonnement mensuel · engagement minimum ") + cl.months + (en ? " months" : " mois") } } }],
@@ -902,7 +1021,7 @@ module.exports = async function handler(req, res) {
   }
   if (action === "saleStatus" || action === "saleCancel") {
     const r0 = await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
-    const sale = r0.ok && Array.isArray(r0.data) && r0.data[0]; if (!sale) return json(res, 404, { error: "Ticket introuvable" });
+    const sale = r0.ok && Array.isArray(r0.data) && r0.data[0]; if (!sale || (ME && sale.created_by !== b._email)) return json(res, 404, { error: "Ticket introuvable" });
     if (action === "saleCancel") {
       if (sale.status !== "pending") return json(res, 400, { error: "Ce ticket n'est plus en attente" });
       if (sale.stripe_session && ACCT) { const cs = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session), null, { account: ACCT }); if (cs.ok && cs.data.payment_status === "paid") { const f = await finalize(URL_, KEY, ACCT, cs.data); if (f && (f.error || f.pending)) return json(res, 200, { ok: true, status: "pending" }); return json(res, 400, { error: "Déjà payé", status: "paid", codes: f.codes || [] }); } await S.call("POST", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session) + "/expire", {}, { account: ACCT }); }
@@ -921,13 +1040,10 @@ module.exports = async function handler(req, res) {
   if (action === "saleList" || action === "saleClose") {
     let from = b.from, to = b.to;
     if (!from || !to) { const d = String(b.day || new Date().toISOString().slice(0, 10)); from = d + "T00:00:00.000Z"; to = new Date(Date.parse(from) + 864e5).toISOString(); }
-    const g = await sb(URL_, KEY, "sales?blog_id=eq." + encodeURIComponent(blogId) + "&created_at=gte." + encodeURIComponent(from) + "&created_at=lt." + encodeURIComponent(to) + "&select=*&order=created_at.desc&limit=500");
-    const list = g.ok && Array.isArray(g.data) ? g.data : [];
-    const totals = { cash: 0, twint: 0, card: 0, free: 0, stripe_qr: 0, pack: 0, all: 0, count: 0 };
-    list.forEach(function (x) { if (x.status !== "paid") return; totals[x.method] = (totals[x.method] || 0) + (x.total || 0); totals.all += (x.total || 0); totals.count++; });
-    if (action === "saleList") return json(res, 200, { ok: true, sales: list, totals: totals });
-    const sent = await sendCloseEmail({ to: cfg.email || b._email || "", brand: brand, day: String(b.label || from.slice(0, 10)), totals: totals, sales: list.filter(function (x) { return x.status === "paid"; }) });
-    return json(res, 200, { ok: true, sent: sent, totals: totals });
+    const D = await dayReport(from, to);
+    if (action === "saleList") return json(res, 200, { ok: true, sales: D.list, totals: D.totals, byStaff: D.byStaff, open: D.open });
+    const sent = await sendCloseEmail({ to: cfg.email || b._email || "", brand: brand, en: cfg.ownerLang === "en", day: String(b.label || from.slice(0, 10)), totals: D.totals, byStaff: D.byStaff, open: D.open, sales: D.list.filter(function (x) { return x.status === "paid"; }) });
+    return json(res, 200, { ok: true, sent: sent, totals: D.totals });
   }
   return json(res, 400, { error: "Action inconnue" });
 };
@@ -970,7 +1086,7 @@ async function applySale(URL_, KEY, blog, cfg, sale, opt) {
   if (sale.resa_id) {
     // soin du RDV réglé par une séance (pack existant ou pack vendu à l'instant) ; un soin payé en plus → « payé »
     const paidSvc = (sale.lines || []).some(function (l) { return l.k === "svc" || l.k === "free"; });
-    const set = packUses && !paidSvc ? { pay_status: "pack", pack_code: packCode, pack_uses: packUses } : { pay_status: "paid", pay_amount: sale.total, pay_currency: "chf", paid_at: new Date().toISOString() };
+    const set = packUses && !paidSvc ? { pay_status: "pack", pack_code: packCode, pack_uses: packUses } : { pay_status: "paid", pay_amount: sale.method === "free" ? 0 : sale.total + (sale.lines || []).reduce(function (a, l) { return a + (l.k === "credit" && l.name === "Acompte déjà payé" ? -l.total : 0); }, 0), pay_currency: "chf", paid_at: new Date().toISOString() };
     if (packUses && paidSvc) { set.pack_code = packCode; set.pack_uses = packUses; }
     await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(sale.resa_id) + "&blog_id=eq." + encodeURIComponent(blog), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(set) });
   }
@@ -991,11 +1107,16 @@ async function saleFinalize(URL_, KEY, sess) {
 async function sendCloseEmail(o) {
   const RK = (process.env.RESEND_API_KEY || "").trim(), FROM = (process.env.RESEND_FROM || "reservations@hospireclub.com").trim();
   if (!RK || !o.to) return false;
-  const lab = { cash: "Espèces", twint: "TWINT", card: "Carte (terminal)", stripe_qr: "QR Stripe", free: "Offert", pack: "Séances de pack" };
-  const rows = Object.keys(lab).filter(function (k) { return o.totals[k]; }).map(function (k) { return "<tr><td style='padding:4px 12px 4px 0'>" + lab[k] + "</td><td style='text-align:right'><b>" + S.chf(o.totals[k]) + "</b></td></tr>"; }).join("");
-  const list = o.sales.map(function (x) { return "<li>" + esc(new Date(x.paid_at || x.created_at).toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" })) + " · " + esc(x.client_name || "Passage") + " · " + esc((x.lines || []).map(function (l) { return l.name; }).join(", ")) + " · " + S.chf(x.total || 0) + " (" + (lab[x.method] || x.method) + ")</li>"; }).join("");
-  const html = "<div style='font-family:Arial,sans-serif;color:#1A1510'><h2 style='margin:0 0 8px'>" + esc(o.brand) + " · Caisse du " + esc(o.day) + "</h2><table>" + rows + "<tr><td style='padding-top:8px'>Total</td><td style='text-align:right;padding-top:8px'><b>" + S.chf(o.totals.all) + "</b></td></tr></table><p>" + o.totals.count + " ticket(s)</p><ul>" + list + "</ul></div>";
-  try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: ".HOSPIRE PRO <" + FROM + ">", to: [o.to], subject: o.brand + " · Caisse du " + o.day + " · " + S.chf(o.totals.all), html: html }) }); return r.ok; } catch (e) { return false; }
+  const T = o.en ? { cash: "Cash", card: "Card (terminal)", qr: "Stripe QR", free: "Free of charge (not counted)", pack: "Pack sessions", till: "Till for ", done: " treatment(s) done", salon: "Salon", open: "Still to be charged", tk: "Tickets", walk: "Walk-in", paid: "paid online or beforehand", tpack: "pack session", member: "Privilege Club", voucher: "partner voucher", tfree: "free of charge", duo: "duo, half" }
+    : { cash: "Espèces", card: "Carte (terminal)", qr: "QR Stripe", free: "Offert (non compté)", pack: "Séances de pack", till: "Caisse du ", done: " soin(s) réalisé(s)", salon: "Salon", open: "Reste à encaisser", tk: "Tickets", walk: "Passage", paid: "déjà payé", tpack: "séance de pack", member: "Privilege Club", voucher: "bon partenaire", tfree: "offert", duo: "duo, moitié" };
+  const lab = { cash: T.cash, twint: "TWINT", card: T.card, stripe_qr: T.qr, free: T.free, pack: T.pack }, tag = { paid: T.paid, pack: T.tpack, member: T.member, voucher: T.voucher, free: T.tfree };
+  const hm = function (d) { return new Date(d).toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" }); };
+  const mrows = function (m) { return Object.keys(lab).filter(function (k) { return m[k]; }).map(function (k) { return "<tr><td style='padding:4px 12px 4px 0'>" + lab[k] + "</td><td style='text-align:right'><b>" + S.chf(m[k]) + "</b></td></tr>"; }).join(""); };
+  const people = (o.byStaff || []).map(function (p) { return "<h3 style='margin:20px 0 4px'>" + esc(p.name || T.salon) + " · " + S.chf(p.total) + "</h3>" + (p.done ? "<div style='color:#777'>" + p.done + T.done + "</div>" : "") + "<table>" + mrows(p.methods) + "</table><ul style='margin:6px 0'>" + p.items.map(function (i) { return "<li>" + esc(hm(i.at)) + " · " + esc(i.name) + (i.client ? " · " + esc(i.client) : "") + " · " + (tag[i.tag] || S.chf(i.amount)) + (i.duo ? " (" + T.duo + ")" : "") + "</li>"; }).join("") + "</ul>"; }).join("");
+  const open = (o.open || []).length ? "<h3 style='margin:20px 0 4px;color:#A33'>" + T.open + "</h3><ul>" + o.open.map(function (x) { return "<li>" + esc(hm(x.at)) + " · " + esc(x.client) + " · " + esc(x.service) + (x.names ? " · " + esc(x.names) : "") + "</li>"; }).join("") + "</ul>" : "";
+  const list = o.sales.map(function (x) { return "<li>" + esc(hm(x.paid_at || x.created_at)) + " · " + esc(x.client_name || T.walk) + " · " + esc((x.lines || []).map(function (l) { return l.name; }).join(", ")) + " · " + S.chf(x.total || 0) + " (" + (lab[x.method] || x.method) + ")</li>"; }).join("");
+  const html = "<div style='font-family:Arial,sans-serif;color:#1A1510'><h2 style='margin:0 0 8px'>" + esc(o.brand) + " · " + T.till + esc(o.day) + "</h2><table>" + mrows(o.totals) + "<tr><td style='padding-top:8px'>Total</td><td style='text-align:right;padding-top:8px'><b>" + S.chf(o.totals.all) + "</b></td></tr></table>" + people + open + "<h3 style='margin:20px 0 4px'>" + T.tk + " · " + o.totals.count + "</h3><ul>" + list + "</ul></div>";
+  try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: ".HOSPIRE PRO <" + FROM + ">", to: [o.to], subject: o.brand + " · " + T.till + o.day + " · " + S.chf(o.totals.all), html: html }) }); return r.ok; } catch (e) { return false; }
 }
 // Adhésion payée → membre créé + e-mails (une fois par session Checkout)
 async function clubJoin(URL_, KEY, acct, sess) {

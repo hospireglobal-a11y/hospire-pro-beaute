@@ -3,6 +3,7 @@
 // GET /api/equipe?b=BLOGID&st=JETON_PERSO[&d=…]               — espace d'une praticienne (resa_staff.token) : + sa carte, ses absences
 // POST {b, st, action:'absence'|'absenceDel'|'rdv', …}       — la praticienne gère son agenda : absences, rendez-vous à son nom
 // Le jeton partagé vit dans etab_config.equipe_token (régénérable depuis l'app). Sans jeton valide : 404, sans détail.
+// Lien perso : out.till + items[].charge → la page encaisse via /api/stripe (st), prix et droits contrôlés là-bas.
 // Ne renvoie QUE : heure, prestation, praticienne(s)/salle, prénom + initiale, téléphone, notes, statut, paiement, 1re visite.
 // Jamais : e-mail, prix, historique, statistiques. Rien n'est journalisé.
 const crypto = require("crypto");
@@ -258,7 +259,7 @@ module.exports = async function handler(req, res) {
     const hr = await sb(URL_, KEY, "reservations?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.cancelled&date_time=lt." + s0.toISOString() + "&select=phone,email&order=date_time.desc&limit=5000");
     (hr.ok && Array.isArray(hr.data) ? hr.data : []).forEach(function (x) { const p = String(x.phone || "").replace(/\D/g, "").slice(-9), e = String(x.email || "").toLowerCase().trim(); if (p.length >= 7) seen["p" + p] = 1; if (e) seen["e" + e] = 1; });
   }
-  const nowMs = Date.now();
+  const nowMs = Date.now(), till = !!(me && cfg.ui === "v2" && cfg.staffTill !== false);
   const items = rows.map(function (x) {
     const p = String(x.phone || "").replace(/\D/g, "").slice(-9), e = String(x.email || "").toLowerCase().trim();
     const first = !(p.length >= 7 && seen["p" + p]) && !(e && seen["e" + e]);
@@ -276,6 +277,8 @@ module.exports = async function handler(req, res) {
       pay: payState(x), prio: !!x.member_prio, first: first, promo: String(x.promo_code || ""), voucher: String(x.voucher || ""),
       createdAt: x.created_at || null, cancelledAt: cAt || null,
       mine: !!(me && String(x.staff_id) === me.id && !x.staff2_id && !cancelled),
+      // à encaisser depuis son lien : son RDV (duo compris), aujourd'hui, pas encore réglé (contrôlé à nouveau par api/stripe)
+      charge: !!(till && d === today && !cancelled && !x.staff_pending && who.indexOf(me.id) >= 0 && ["noshow", "pending", "awaiting_payment"].indexOf(x.status) < 0 && ["paid", "pack", "member", "voucher"].indexOf(x.pay_status || "") < 0),
       // « nouveau » = créé il y a moins de 2 h ; « annulé » affiché s'il l'a été il y a moins de 24 h
       fresh: !!(x.created_at && nowMs - new Date(x.created_at).getTime() < 2 * 3600000),
       recentCancel: !!(cancelled && cAt && nowMs - new Date(cAt).getTime() < 24 * 3600000)
@@ -300,6 +303,7 @@ module.exports = async function handler(req, res) {
         .map(function (d) { return { menu: String(d.menu || "").trim(), name: String(d.name || "").trim(), dur: parseInt(d.dur, 10), off: !!d.off }; });
     } catch (e) { out.carte = []; }
     out.windows = cfg.windows || {};
+    out.till = till;
   }
   return json(res, 200, out);
 };
