@@ -503,6 +503,16 @@ module.exports = async function handler(req, res) {
     if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
     return json(res, 200, { ok: true, url: ss.data.url });
   }
+  // Suivi d'un pack par la cliente (page publique mon-pack.html?b=&p=<id.signature>) : solde et dates, rien de personnel
+  if (action === "packView" && req.method === "GET") {
+    const id = packTokRead(String(q.p || ""), blogId); if (!id) return json(res, 404, { error: "Lien invalide" });
+    const r = await sb(URL_, KEY, "client_packs?id=eq." + encodeURIComponent(id) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
+    const p = r.ok && Array.isArray(r.data) && r.data[0]; if (!p) return json(res, 404, { error: "Pack introuvable" });
+    if (cfg.ui === "v2") await packSync(URL_, KEY, blogId, [p]);
+    const u = await packUses(URL_, KEY, blogId, [p]);
+    return json(res, 200, { ok: true, brand: brand, phone: cfg.phone || "", name: p.pack_name, sessions: p.sessions, left: p.left, status: p.status, items: Array.isArray(p.items) ? p.items : [], expires_at: p.expires_at, created_at: p.created_at, code: p.code, lang: p.lang || "",
+      uses: u[p.id].map(function (x) { return { when: x.when, service: x.service, planned: Date.parse(x.when) > Date.now() }; }) });
+  }
   // Carte de membre (page publique membre.html?b=&m=<id.signature>)
   if (action === "member" && req.method === "GET") {
     const id = memberTokRead(String(q.m || ""), blogId); if (!id) return json(res, 404, { error: "Lien invalide" });
@@ -642,7 +652,7 @@ module.exports = async function handler(req, res) {
   }
   if (action === "packList") {
     const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,pack_name,sessions,left,amount,status,items,buyer_name,buyer_email,buyer_phone,expires_at,created_at,log&order=created_at.desc&limit=500");
-    if (g.ok && cfg.ui === "v2") await packSync(URL_, KEY, blogId, g.data);
+    if (g.ok && cfg.ui === "v2") { await packSync(URL_, KEY, blogId, g.data); const u = await packUses(URL_, KEY, blogId, g.data); g.data.forEach(function (p) { p.uses = u[p.id]; p.link = packUrl(p.id, blogId); }); }
     return json(res, 200, { ok: true, packs: g.ok ? g.data : [] });
   }
   if (action === "packUse") {
@@ -672,8 +682,15 @@ module.exports = async function handler(req, res) {
     if (!ins.ok) { row.code = giftCode(); ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
     const x = ins.ok && Array.isArray(ins.data) && ins.data[0]; if (!x) return json(res, 500, { error: "Pack non créé" });
     let mailed = false;
-    if (email) { try { mailed = !!(await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blogId }))); } catch (e) { mailed = false; } }
+    if (email) { try { mailed = !!(await sendPackEmail(Object.assign({}, row, { id: ins.data && ins.data[0] && ins.data[0].id, brand: brand, replyTo: cfg.email || "", blog: blogId }))); } catch (e) { mailed = false; } }
     return json(res, 200, { ok: true, pack: x, mailed: mailed });
+  }
+  if (action === "packSend") {
+    // la gérante envoie à la cliente le lien de suivi de son pack
+    const r = await sb(URL_, KEY, "client_packs?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*"), p = r.ok && Array.isArray(r.data) && r.data[0];
+    if (!p) return json(res, 404, { error: "Pack introuvable" }); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(p.buyer_email || "").trim())) return json(res, 400, { error: "Pas d'e-mail sur ce pack : copie le lien et envoie-le par message." });
+    const ok = await sendPackEmail(Object.assign({}, p, { brand: brand, replyTo: cfg.email || "", blog: blogId, follow: true })); if (!ok) return json(res, 502, { error: "E-mail non envoyé, réessaie" });
+    return json(res, 200, { ok: true, to: p.buyer_email });
   }
   if (action === "packBack") {
     // RDV annulé ou supprimé par le salon : ses séances reviennent sur le(s) pack(s), une seule fois
@@ -1071,7 +1088,7 @@ async function applySale(URL_, KEY, blog, cfg, sale, opt) {
         const row = { blog_id: blog, code: giftCode(), pack_id: String(p.id), pack_name: p.name || l.name, sessions: sessions, left: sessions, amount: l.unit, currency: "chf", status: "active", buyer_name: client.name, buyer_email: client.email, buyer_phone: client.phone, items: Array.isArray(p.items) ? p.items : [], lang: lang, stripe_session: sale.stripe_session || null, stripe_pi: sale.stripe_pi || null, expires_at: new Date(Date.now() + months * 30.5 * 86400000).toISOString(), log: [{ at: new Date().toISOString(), ev: "sold", via: sale.method, sale: sale.id }] };
         if (l.first && i === 0) { row.left = sessions - 1; if (!row.left) row.status = "used"; row.log.push({ at: new Date().toISOString(), n: 1, resa: sale.resa_id || null, service: l.first }); }
         const ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
-        if (ins.ok) { codes.push({ kind: "pack", code: row.code, label: row.pack_name + (l.first && i === 0 ? " · reste " + row.left + "/" + row.sessions : "") }); if (l.first && i === 0) { packUses++; if (!packCode) packCode = row.code; } if (opt.mail && client.email) { try { await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blog })); } catch (e) {} } }
+        if (ins.ok) { codes.push({ kind: "pack", code: row.code, label: row.pack_name + (l.first && i === 0 ? " · reste " + row.left + "/" + row.sessions : "") }); if (l.first && i === 0) { packUses++; if (!packCode) packCode = row.code; } if (opt.mail && client.email) { try { await sendPackEmail(Object.assign({}, row, { id: ins.data && ins.data[0] && ins.data[0].id, brand: brand, replyTo: cfg.email || "", blog: blog })); } catch (e) {} } }
       } else if (l.k === "gift") {
         const row = { blog_id: blog, code: giftCode(), amount: l.unit, balance: l.unit, currency: "chf", status: "active", buyer_name: client.name, buyer_email: client.email, to_name: "", to_email: "", message: "", service: null, via: sale.method, lang: lang, expires_at: new Date(Date.now() + 12 * 30.44 * 86400000).toISOString() };
         const ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
@@ -1151,6 +1168,20 @@ async function clubSaleFinalize(URL_, KEY, acct, sess) {
   const codes = [{ kind: "club", code: j.number, label: j.club }];
   await sb(URL_, KEY, at, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ codes: codes }) });
   return { codes: codes, number: j.number, club: j.club };
+}
+// ---------- Lien de suivi du pack + séances utilisées (date du RDV, pas celle du décompte) ----------
+function packTokMake(id, blog) { return id + "." + crypto.createHmac("sha256", (process.env.MANAGE_SECRET || process.env.SUPABASE_SERVICE_KEY || "")).update("pack:" + id + ":" + blog).digest("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "").slice(0, 24); }
+function packTokRead(t, blog) { t = String(t || ""); const i = t.lastIndexOf("."); if (i <= 0) return null; const id = t.slice(0, i), a = Buffer.from(packTokMake(id, blog)), b = Buffer.from(t); return a.length === b.length && crypto.timingSafeEqual(a, b) ? id : null; }
+function packUrl(id, blog) { return BASE_URL + "/mon-pack.html?b=" + encodeURIComponent(blog) + "&p=" + encodeURIComponent(packTokMake(id, blog)); }
+async function packUses(URL_, KEY, blog, packs) {
+  const ids = [], X = {}, out = {};
+  packs.forEach(function (p) { (Array.isArray(p.log) ? p.log : []).forEach(function (l) { if (l && l.n && /^[0-9a-f-]{36}$/i.test(String(l.resa || "")) && ids.indexOf(l.resa) < 0) ids.push(l.resa); }); });
+  for (let i = 0; i < ids.length; i += 80) { const r = await sb(URL_, KEY, "reservations?blog_id=eq." + encodeURIComponent(blog) + "&id=in.(" + ids.slice(i, i + 80).join(",") + ")&select=id,name,date_time"); (r.ok && Array.isArray(r.data) ? r.data : []).forEach(function (x) { X[x.id] = x; }); }
+  packs.forEach(function (p) {
+    const L = Array.isArray(p.log) ? p.log : [], back = {}; L.forEach(function (l) { if (l && l.back) back[l.resa] = (back[l.resa] || 0) + l.back; });
+    out[p.id] = []; L.forEach(function (l) { if (!l || !l.n) return; for (let i = 0; i < l.n; i++) { if (l.resa && back[l.resa] > 0) { back[l.resa]--; continue; } const x = X[l.resa]; out[p.id].push({ when: (x && x.date_time) || l.at, service: l.service || "", who: (x && x.name) || "", resa: l.resa || null }); } });
+  });
+  return out;
 }
 // ---------- Séances rendues au pack (RDV annulé) : le journal du pack fait foi, jamais deux fois ----------
 const PACK_BACK_SINCE = "2026-12-23"; // pas de correction automatique des usages antérieurs (déjà réglés à la main)
@@ -1274,7 +1305,7 @@ async function finalize(URL_, KEY, acct, sess) {
     let ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
     if (!ins.ok) { row.code = code = giftCode(); ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) }); }
     if (!ins.ok) return { error: "pack non créé" };
-    await sendPackEmail(Object.assign({}, row, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog }));
+    await sendPackEmail(Object.assign({}, row, { id: ins.data && ins.data[0] && ins.data[0].id, brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", blog: m.blog }));
     return { code: code, name: row.pack_name, sessions: sessions, amount: sess.amount_total };
   }
   if (m.kind === "club") {
@@ -1503,14 +1534,15 @@ async function sendPackEmail(g) {
     '<div style="background:#FCF5F3;border:1px solid #F4E4E8;border-radius:16px;padding:26px 28px;text-align:center">' +
     '<div style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#B295A0">' + esc(g.brand) + '</div>' +
     '<div style="font-family:Georgia,serif;font-size:26px;margin:10px 0 4px">' + esc(g.pack_name) + '</div>' +
-    '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:#B5567F;margin:10px 0">' + g.sessions + (en ? " sessions" : " séances") + '</div>' +
+    '<div style="font-family:Georgia,serif;font-size:40px;font-weight:700;color:#B5567F;margin:10px 0">' + (g.follow ? g.left + " / " + g.sessions + (en ? " left" : " restantes") : g.sessions + (en ? " sessions" : " séances")) + '</div>' +
     '<div style="font-size:13px;color:#8C857A">Code</div>' +
     '<div style="font-family:monospace;font-size:24px;letter-spacing:.12em;background:#fff;border:1px dashed #E88FA8;border-radius:10px;padding:10px 14px;display:inline-block;margin:6px 0 14px">' + esc(g.code) + '</div>' +
     '<p style="font-size:14px;line-height:1.6;margin:0 0 16px">' + (en ? "Enter this code when booking one of these treatments and one session is deducted automatically. You can also give it at the salon." : "Indiquez ce code lors de la réservation d'un de ces soins : une séance est décomptée automatiquement. Vous pouvez aussi le donner au salon.") + (items ? '<br><span style="font-size:13px;color:#8C857A">' + items + '</span>' : '') + '</p>' +
     '<a href="' + esc(book) + '" style="display:inline-block;background:#B5567F;color:#fff;text-decoration:none;padding:12px 22px;border-radius:100px;font-weight:600">' + (en ? "Book a session" : "Réserver une séance") + '</a>' +
+    (g.id ? '<p style="margin:14px 0 0;font-size:14px"><a href="' + esc(packUrl(g.id, g.blog)) + '" style="color:#B5567F;font-weight:600">' + (en ? "See my sessions and what is left" : "Voir mes séances et ce qu'il me reste") + '</a></p>' : '') +
     '<p style="font-size:12px;color:#8C857A;margin:16px 0 0">' + (en ? "Valid until " : "Valable jusqu'au ") + esc(exp) + '</p>' +
     '</div></div>';
-  try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(g.brand) + " <" + FROM + ">", to: [g.buyer_email], subject: (en ? "Your session pack " : "Votre pack de séances ") + g.pack_name + " 🎁", html: html, reply_to: g.replyTo || undefined }) }); return r.ok; } catch (e) { return false; }
+  try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: esc(g.brand) + " <" + FROM + ">", to: [g.buyer_email], subject: (g.follow ? (en ? "Follow your pack " : "Suivez votre pack ") : en ? "Your session pack " : "Votre pack de séances ") + g.pack_name + " 🎁", html: html, reply_to: g.replyTo || undefined }) }); return r.ok; } catch (e) { return false; }
 }
 
 // E-mails commande : "new" → cliente (reçue) + propriétaire (à préparer) ; "ready" → cliente (prête à retirer)
