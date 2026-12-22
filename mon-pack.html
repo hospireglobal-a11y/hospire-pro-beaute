@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Mon pack</title>
+<link rel="icon" href="/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#FCF5F3;--card:#fff;--ink:#4A333A;--muted:#B295A0;--line:#F4E4E8;--rose:#E88FA8;--roseD:#B5567F;--plum:#6E4B57;--vert:#2E9E6B;--rouge:#C9564F}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5;padding:20px 16px 40px}
+  .wrap{max-width:520px;margin:0 auto;position:relative}
+  .brand{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin:2px 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 30px rgba(110,75,87,.07);margin-bottom:14px}
+  h1{font-family:'Fraunces',Georgia,serif;font-size:24px;font-weight:600;margin:0 0 6px}
+  p.lead{color:var(--muted);font-size:14px;margin:0 0 16px}
+  label{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 7px}
+  input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;background:#fff;outline:none;color:var(--ink)}
+  input:focus{border-color:var(--rose);box-shadow:0 0 0 3px rgba(232,143,168,.18)}
+  .field{margin-bottom:14px}
+  .pk{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;cursor:pointer;background:#fff;display:flex;gap:12px;align-items:flex-start;transition:.15s}
+  .pk.on{border-color:var(--roseD);box-shadow:0 0 0 1px var(--roseD);background:var(--bg)}
+  .pk .n{font-family:'Fraunces',Georgia,serif;font-size:17px;font-weight:600}
+  .pk .d{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .pk .p{margin-left:auto;text-align:right;white-space:nowrap}
+  .pk .p b{font-family:'Fraunces',Georgia,serif;font-size:20px;color:var(--roseD)}
+  .pk .p small{display:block;font-size:11px;color:var(--muted)}
+  .qty{display:flex;align-items:center;gap:6px;margin-top:6px;justify-content:flex-end}.qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;font:inherit;font-size:16px;cursor:pointer;color:var(--ink)}.qty span{min-width:18px;text-align:center;font-weight:600}
+  .pk.on{cursor:default}
+  .btn{border:none;border-radius:100px;padding:14px 20px;font:inherit;font-weight:600;font-size:15px;cursor:pointer;width:100%;background:linear-gradient(135deg,var(--rose),var(--roseD));color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  .err{color:var(--rouge);font-size:13px;margin:0 0 12px}
+  .hide{display:none}
+  .ok{text-align:center}.ok .big{font-family:'Fraunces',Georgia,serif;font-size:34px;font-weight:700;color:var(--roseD);margin:6px 0}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:24px;letter-spacing:.14em;background:var(--bg);border:1px dashed var(--rose);border-radius:12px;padding:12px;display:inline-block;margin:8px 0 14px}
+  .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:18px}
+  .lsw{position:absolute;right:0;top:-2px;display:flex;border:1px solid var(--line);border-radius:100px;overflow:hidden;background:#fff}.lsw button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;padding:6px 10px;color:var(--muted);cursor:pointer}.lsw button.on{background:var(--plum);color:#fff}
+
+  .mc{border-radius:18px;padding:22px;background:linear-gradient(135deg,var(--plum),#2a1d22);color:#fff;box-shadow:0 12px 30px rgba(0,0,0,.18);margin-bottom:14px}
+  .mc .b{font-size:11px;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
+  .mc .c{font-family:'Fraunces',Georgia,serif;font-size:24px;font-weight:600;margin:8px 0 2px}
+  .mc .nm{font-size:15px;opacity:.9}
+  .mc .no{font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.14em;margin-top:18px}
+  .st{display:inline-block;font-size:11px;font-weight:600;padding:3px 9px;border-radius:100px;background:rgba(255,255,255,.18);margin-top:10px}
+  .row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.row:last-child{border:0}
+  .dots{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.dots i{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.55);display:grid;place-items:center;font-style:normal;font-size:14px}.dots i.u{background:#fff;color:var(--plum);border-color:#fff}
+  .left{font-family:'Fraunces',Georgia,serif;font-size:40px;font-weight:600;line-height:1.1;margin-top:14px}.left small{font-family:'Inter',sans-serif;font-size:14px;font-weight:500;opacity:.85;margin-left:8px}
+  .row small{display:block;color:var(--muted);font-size:12.5px}.row .pl{color:var(--vert);font-weight:600;font-size:13px;white-space:nowrap}h2{font-size:15px;margin:0 0 6px}a.btn{display:block;text-align:center;text-decoration:none;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="lsw" id="lsw"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  <div class="brand" id="brand">…</div>
+  <div class="sub" id="sub"></div>
+  <div id="main"><div class="card"><p class="lead" style="margin:0">…</p></div></div>
+  <div class="foot">.HOSPIRE PRO</div>
+</div>
+<script>
+(function(){
+  var QS=new URLSearchParams(location.search),B=QS.get('b')||'',P=QS.get('p')||'',LANG=(QS.get('lang')||'').toLowerCase()==='en'?'en':'fr',D=null,ST='load';
+  var $=function(id){return document.getElementById(id);};
+  var T={fr:{sub:'Mon pack de séances',bad:'Ce lien n\'est pas valable. Demandez-en un nouveau au salon.',net:'Impossible de charger votre pack. Réessayez dans un instant.',of:'sur',left:'séance(s) restante(s)',used:'Mes séances',none:'Aucune séance utilisée pour le moment.',planned:'réservée',done:'utilisée',until:'Valable jusqu\'au',exp:'Ce pack a expiré le',end:'Toutes les séances sont utilisées. Merci !',void:'Ce pack est annulé. Contactez le salon.',forr:'Soins compris',book:'Réserver une séance',code:'Votre code'},
+   en:{sub:'My session pack',bad:'This link is not valid. Ask the salon for a new one.',net:'Your pack could not be loaded. Please try again in a moment.',of:'of',left:'session(s) left',used:'My sessions',none:'No session used yet.',planned:'booked',done:'used',until:'Valid until',exp:'This pack expired on',end:'All sessions have been used. Thank you!',void:'This pack is cancelled. Please contact the salon.',forr:'Treatments included',book:'Book a session',code:'Your code'}},L=T[LANG];
+  function esc(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+  function fd(d,t){var o={timeZone:'Europe/Zurich',day:'numeric',month:'long',year:'numeric'};if(t){o.hour='2-digit';o.minute='2-digit';}return new Date(d).toLocaleString(LANG==='en'?'en-GB':'fr-CH',o);}
+  function applyTheme(t){try{if(!t||!t.accent)return;var st=document.documentElement.style,map={bg:'--bg',ink:'--ink',muted:'--muted',line:'--line',accent:'--rose',dark:'--plum'};Object.keys(map).forEach(function(k){if(t[k])st.setProperty(map[k],t[k]);});}catch(e){}}
+  function paint(){L=T[LANG];document.documentElement.lang=LANG;$('sub').textContent=L.sub;document.title=L.sub;
+    document.querySelectorAll('#lsw button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-l')===LANG);});
+    if(!D){$('main').innerHTML='<div class="card"><p class="lead" style="margin:0">'+(ST==='load'?'…':ST==='net'?L.net:L.bad)+'</p></div>';return;}
+    var n=D.sessions,u=n-D.left,dead=D.expires_at&&Date.parse(D.expires_at)<Date.now(),dots='';if(n<=20)for(var i=0;i<n;i++)dots+='<i class="'+(i<u?'u':'')+'">'+(i<u?'✓':'')+'</i>';
+    var msg=D.status==='void'?L.void:!D.left?L.end:dead?L.exp+' '+fd(D.expires_at):'';
+    $('main').innerHTML='<div class="mc"><div class="b">'+esc(D.brand)+'</div><div class="c">'+esc(D.name)+'</div><div class="left" id="left">'+D.left+'<small>'+L.of+' '+n+' · '+L.left+'</small></div>'+(dots?'<div class="dots">'+dots+'</div>':'')+(!dead&&D.expires_at?'<span class="st">'+L.until+' '+fd(D.expires_at)+'</span>':'')+'</div>'
+      +(msg?'<div class="card"><p style="margin:0">'+esc(msg)+(D.phone?' · '+esc(D.phone):'')+'</p></div>':'')
+      +'<div class="card"><h2>'+L.used+'</h2>'+(D.uses.length?D.uses.slice().sort(function(a,b){return a.when<b.when?-1:1;}).map(function(x){return '<div class="row"><span>'+fd(x.when,x.planned)+'<small>'+esc(x.service)+'</small></span><span class="'+(x.planned?'pl':'')+'">'+(x.planned?L.planned:L.done)+'</span></div>';}).join(''):'<p class="lead" style="margin:0">'+L.none+'</p>')+'</div>'
+      +(msg?'':'<div class="card">'+(D.items.length?'<h2>'+L.forr+'</h2><p class="lead">'+esc(D.items.join(', '))+'</p>':'')+'<a class="btn" href="/reserver.html?b='+encodeURIComponent(B)+'&v=beauty&name='+encodeURIComponent(D.brand)+'&gift='+encodeURIComponent(D.code)+(LANG==='en'?'&lang=en':'')+'">'+L.book+'</a><p class="lead" style="margin:12px 0 0;text-align:center">'+L.code+' : <b style="color:var(--ink)">'+esc(D.code)+'</b></p></div>');}
+  $('lsw').onclick=function(e){var b=e.target.closest('button');if(!b)return;LANG=b.getAttribute('data-l');paint();};
+  paint();
+  (async function(){
+    fetch('/api/site?b='+encodeURIComponent(B)).then(function(r){return r.json();}).then(function(j){$('brand').textContent=j.name||'';applyTheme(j.theme);}).catch(function(){});
+    try{var r=await fetch('/api/stripe?action=packView&b='+encodeURIComponent(B)+'&p='+encodeURIComponent(P),{cache:'no-store'});if(r.ok)D=await r.json();else ST=r.status===404?'bad':'net';}catch(e){ST='net';}
+    if(D&&!QS.get('lang')&&D.lang==='en')LANG='en';paint();
+  })();
+})();
+</script>
+</body>
+</html>

@@ -258,6 +258,7 @@
   .ag-ch.ag-me{background:#FFF6F9}.ag-col.ag-ro{background-color:#FCFAFB;cursor:default}.ag-col.ag-ro .ag-blk{filter:saturate(.35);opacity:.8;cursor:pointer}
   .ag-when{color:var(--muted);font-size:13px;font-weight:600;margin:-8px 0 8px}
   .ag-steps{display:flex;gap:6px;margin:0 0 10px}.ag-steps span{flex:1;text-align:center;font-size:12px;font-weight:700;padding:6px 4px;border-radius:100px;background:var(--gold-soft);color:var(--muted);line-height:1.3}.ag-steps span.on{background:var(--vert);color:#fff}
+  .ag-pku{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px;color:var(--muted)}.ag-pku li{padding:2px 0}.ag-pku i{font-style:normal;color:var(--vert);font-weight:600}.ag-pkw{color:var(--rouge)}.ag-pka{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .ag-client{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;line-height:1.5;font-size:13.5px}.ag-ch-t{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
   .ag-pk{display:flex;flex-direction:column;border:1px solid #EAD9F5;background:#FAF5FE;border-radius:10px;padding:6px 10px;margin-top:6px}.ag-pk small,.ag-mut{color:var(--muted)}
   .ag-blk.dragging{z-index:30;box-shadow:0 14px 34px rgba(120,60,80,.3);cursor:grabbing;opacity:.95}
@@ -1993,7 +1994,7 @@ function _packListRender(q){var box=document.getElementById('cf_packList'),L=win
     var exp=g.expires_at?new Date(g.expires_at):null,expired=g.status==='active'&&exp&&exp.getTime()<now;if(g.status==='active'&&!expired)act++;
     var stt=g.status==='used'?'<span style="color:var(--muted)">épuisé</span>':g.status==='void'?'<span style="color:var(--rouge)">annulé</span>':expired?'<span style="color:var(--rouge)">expiré · restait '+g.left+'/'+g.sessions+'</span>':'<span style="color:var(--vert)">reste '+g.left+'/'+g.sessions+'</span>';
     var via=(g.log||[]).filter(function(l){return l&&l.ev==='sold';})[0];var fd=function(d){return new Date(d).toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit',year:'2-digit'});};
-    var uses=(g.log||[]).filter(function(l){return l&&l.at&&!l.ev;}).map(function(l){return fd(l.at)+(l.service?' ('+_esc(l.service)+')':'');});
+    var uses=g.uses?g.uses.map(function(u){return fd(u.when)+(u.service?' ('+_esc(u.service)+')':'')+(u.who&&_nrNorm(u.who).trim()!==_nrNorm(g.buyer_name||'').trim()?' <b>'+_esc(u.who)+'</b>':'');}):(g.log||[]).filter(function(l){return l&&l.at&&!l.ev;}).map(function(l){return fd(l.at)+(l.service?' ('+_esc(l.service)+')':'');});
     var dates=' <span style="color:var(--muted)">· acheté le '+fd(g.created_at)+(uses.length?' · utilisé : '+uses.join(', '):'')+'</span>';
     return '<div style="display:flex;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:4px 0"><span><b style="font-family:ui-monospace,monospace">'+_esc(g.code)+'</b> · '+_esc(g.pack_name)+' · '+chf(g.amount)+(via?' <span style="color:var(--muted)">(salon · '+_esc(via.via||'')+')</span>':' <span style="color:var(--muted)">(en ligne)</span>')+' · '+_esc(g.buyer_name||g.buyer_email||'')+(g.buyer_phone?' · '+_esc(g.buyer_phone):'')+(exp?' <span style="color:var(--muted)">· valable jusqu\'au '+fd(exp)+'</span>':'')+dates+'</span><span style="white-space:nowrap">'+stt+(g.status==='active'?' <button class="btn ghost sm" style="padding:3px 8px" onclick="packUse(\''+_esc(g.code)+'\')">−1 séance</button> <button class="btn ghost sm" style="padding:3px 8px" onclick="packVoid(\''+_esc(g.code)+'\')">annuler</button>':'')+'</span></div>';});
   var head='<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input id="pl_q" value="'+_esc(q)+'" placeholder="Rechercher une cliente, un code, un soin, un produit…" oninput="_packListRender(this.value)" style="flex:1;font-size:12.5px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"><span style="font-size:12px;color:var(--muted);white-space:nowrap">'+act+' actif(s) · '+L.length+' au total</span></div>';
@@ -3657,7 +3658,7 @@ window._agPackHint=function(){var box=document.getElementById('nr_packHint');if(
   if(!_agOn()||window.__editResaId||window.__nrPlan)return off();
   var nm=String((document.getElementById('nr_name')||{}).value||'').trim().toLowerCase(),em=String((document.getElementById('nr_email')||{}).value||'').trim().toLowerCase();
   var sel=(window.__nrSel||[]).map(function(x){return _normKey(x.name);});if(!sel.length||(!nm&&!em))return off();
-  var now=Date.now();var p=(window.__agPacks||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now)&&((em&&String(g.buyer_email||'').toLowerCase()===em)||(nm&&String(g.buyer_name||'').trim().toLowerCase()===nm))&&(g.items||[]).some(function(n){return sel.indexOf(_normKey(n))>=0;});})[0];
+  var now=Date.now();var p=(window.__agPacks||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now)&&((em&&String(g.buyer_email||'').toLowerCase()===em)||(nm&&_nrNorm(g.buyer_name||'').trim()===_nrNorm(nm).trim()))&&(g.items||[]).some(function(n){return sel.indexOf(_normKey(n))>=0;});})[0];
   if(!p)return off();
   var keep=window.__agPackPick===p.code&&document.getElementById('nr_packUse')?document.getElementById('nr_packUse').checked:true;
   window.__agPackPick=p.code;box.style.display='';
@@ -3949,14 +3950,22 @@ function _posClubBox(){var P=window.__pos,l=_posClub();if(!l)return '';var p=_pl
     (P.cl&&!P.clMail?'':P.cl?'<input class="pos-in" id="pos_cem" placeholder="E-mail de la cliente (obligatoire)" inputmode="email" value="'+_esc(P.cl.email||'')+'">':'')+
     '<label class="pos-mail"><input type="checkbox" id="pos_terms"'+(P.terms?' checked':'')+'><span>La cliente accepte l\'abonnement et le débit de sa carte chaque mois</span></label>'+
     (R.length?'<p class="pos-mut">'+(rt?'Le reste du ticket ('+_posMoney(rt)+') s\'encaisse juste après.':'Le reste du ticket se valide juste après.')+'</p>':'')+'</div>';}
+/* suivi d'un pack : séances utilisées (date du RDV) et lien à donner à la cliente */
+function _pkUses(g,name){var U=g.uses||[];if(!U.length)return '<div class="ag-pku">Aucune séance utilisée</div>';var me=_nrNorm(name||g.buyer_name||'').trim();
+  return '<ul class="ag-pku">'+U.slice().sort(function(a,b){return a.when<b.when?-1:1;}).map(function(u){var o=u.who&&_nrNorm(u.who).trim()!==me&&_nrNorm(u.who).trim()!==_nrNorm(g.buyer_name||'').trim();return '<li><span>'+new Date(u.when).toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit',year:'numeric'})+' · '+_esc(u.service||'')+'</span>'+(Date.parse(u.when)>Date.now()?' <i>réservée</i>':'')+(o?' <b class="ag-pkw">'+_esc(u.who)+'</b>':'')+'</li>';}).join('')+'</ul>';}
+async function _pkLink(e){var c=e.target.closest('[data-pkc]'),m=e.target.closest('[data-pks]');if(!c&&!m)return;var b=c||m,g=(window.__agPacks||[]).filter(function(p){return String(p.id)===(c?c.dataset.pkc:m.dataset.pks);})[0];if(!g)return;
+  if(c){var ok=true;try{await navigator.clipboard.writeText(g.link);}catch(x){ok=false;}if(!ok)prompt('Lien de suivi',g.link);b.textContent=ok?'✓ Lien copié':'Copier son lien de suivi';return;}
+  if(!confirm((window.__lang==='en'?'Email the pack link to ':window.__lang==='es'?'¿Enviar el enlace del pack a ':'Envoyer le lien de suivi à ')+g.buyer_email+(window.__lang==='es'?'?':' ?')))return;
+  b.disabled=true;var j=await _stripeApi({action:'packSend',id:g.id});b.textContent=j&&j.ok?'✓ E-mail envoyé':((j&&j.error)||'Erreur');b.disabled=!!(j&&j.ok);}
 /* Agenda v2 : fiche cliente dans le détail du RDV (visites + packs actifs) */
 window._agClientCard=async function(x){var box=document.getElementById('rm_client');if(!box)return;
   var em=String(x.email||'').trim().toLowerCase(),nm=_nrNorm?_nrNorm(String(x.name||'').trim()):String(x.name||'').trim().toLowerCase();
   var draw=function(){var c=(window.__nrClients||[]).filter(function(c){return (em&&String(c.email||'').toLowerCase()===em)||(_nrNorm?_nrNorm(c.name||''):String(c.name||'').toLowerCase())===nm;})[0];
-    var now=Date.now(),P=(window.__agPacks||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now)&&((em&&String(g.buyer_email||'').toLowerCase()===em)||String(g.buyer_name||'').trim().toLowerCase()===String(x.name||'').trim().toLowerCase());});
+    var now=Date.now(),P=(window.__agPacks||[]).filter(function(g){return ((g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now))||(x.pack_code&&g.code===x.pack_code))&&((em&&String(g.buyer_email||'').toLowerCase()===em)||_nrNorm(g.buyer_name||'').trim()===nm||(x.pack_code&&g.code===x.pack_code));});
     var n=c?c.count:0;
     box.innerHTML='<div class="ag-ch-t">Fiche cliente</div><b>'+n+' visite'+(n>1?'s':'')+'</b>'+(c&&c.notes?'<div>Note : '+_esc(c.notes)+'</div>':'')+
-      (P.length?P.map(function(g){return '<div class="ag-pk"><b>'+_esc(g.pack_name)+'</b><small>reste '+g.left+'/'+g.sessions+(g.expires_at?' · jusqu\'au '+new Date(g.expires_at).toLocaleDateString('fr-CH'):'')+'</small></div>';}).join(''):'<div class="ag-mut">Aucun pack actif.</div>');};
+      (P.length?P.map(function(g){return '<div class="ag-pk"><b>'+_esc(g.pack_name)+'</b><small>reste '+g.left+'/'+g.sessions+(g.expires_at?' · jusqu\'au '+new Date(g.expires_at).toLocaleDateString('fr-CH'):'')+'</small>'+_pkUses(g,x.name)+(g.link?'<div class="ag-pka"><button type="button" class="btn ghost sm" data-pkc="'+_esc(g.id)+'">Copier son lien de suivi</button>'+(g.buyer_email?'<button type="button" class="btn ghost sm" data-pks="'+_esc(g.id)+'">L\'envoyer par e-mail</button>':'')+'</div>':'')+'</div>';}).join(''):'<div class="ag-mut">Aucun pack actif.</div>');
+    if(!box.__pk){box.__pk=1;box.addEventListener('click',_pkLink);}};
   draw();
   if(!window.__nrClients&&window.loadNrClients){try{await loadNrClients();}catch(e){}draw();}
   if(!window.__agPacksAt||Date.now()-window.__agPacksAt>60000){try{var j=await _stripeApi({action:'packList'});window.__agPacks=(j&&j.packs)||[];window.__agPacksAt=Date.now();}catch(e){}draw();}};
@@ -4084,15 +4093,16 @@ window.resaPackPay=async function(){var x=__resaCache.filter(function(r){return 
   var L=(j.packs||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&new Date(g.expires_at).getTime()<now);});
   var em=String(x.email||'').trim().toLowerCase(),nm=String(x.name||'').trim().toLowerCase();
   var score=function(g){return (em&&String(g.buyer_email||'').toLowerCase()===em?2:0)+(nm&&String(g.buyer_name||'').toLowerCase()===nm?1:0);};
-  L.sort(function(a,b){return score(b)-score(a);});
+  L.sort(function(a,b){return score(b)-score(a);});window.__rmPacks=L;
   if(!L.length){tp.innerHTML='<div style="font-size:12.5px;color:var(--rouge)">Aucun pack actif. Enregistre d\'abord la vente (Paiements en ligne → Packs → + Vente payée d\'avance).</div>';return;}
   var fd=function(d){return new Date(d).toLocaleDateString('fr-CH');};
   tp.innerHTML='<div style="font-size:12.5px;font-weight:600;margin:6px 0">Régler ce rendez-vous avec un pack / abonnement</div><select id="rm_packSel" style="width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff">'+L.map(function(g){var sc=score(g);return '<option value="'+_esc(g.code)+'"'+(sc?' style="font-weight:700"':'')+'>'+(sc?'★ ':'')+_esc(g.buyer_name||g.buyer_email||'')+' · '+_esc(g.pack_name)+' · reste '+g.left+'/'+g.sessions+' · jusqu\'au '+fd(g.expires_at)+'</option>';}).join('')+'</select>'+
     '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn gold sm" onclick="resaPackPayGo()">Décompter 1 séance</button><button class="btn ghost sm" onclick="document.getElementById(\'rm_tablepick\').style.display=\'none\'">Annuler</button></div><div id="rm_packRes" style="font-size:12.5px;margin-top:6px"></div>';};
 window.resaPackPayGo=async function(){var x=__resaCache.filter(function(r){return r.id===__resaId;})[0];var code=document.getElementById('rm_packSel').value,r=document.getElementById('rm_packRes');if(!x||!code)return;
+  var _g=(window.__rmPacks||[]).filter(function(g){return g.code===code;})[0];if(_g&&_agOn()&&_g.buyer_name&&_nrNorm(_g.buyer_name).trim()!==_nrNorm(x.name||'').trim()&&!(x.email&&String(_g.buyer_email||'').toLowerCase()===String(x.email).toLowerCase())&&!confirm(window.__lang==='en'?'This pack belongs to '+_g.buyer_name+'. Use one of her sessions for '+x.name+'?':window.__lang==='es'?'Este pack es de '+_g.buyer_name+'. ¿Usar una de sus sesiones para '+x.name+'?':'Ce pack est au nom de '+_g.buyer_name+'. Utiliser une de ses séances pour '+x.name+' ?'))return;
   r.style.color='var(--muted)';r.textContent='Décompte…';var j=await _stripeApi({action:'packUse',code:code,resaId:x.id,service:x.service||''});
   if(j.error){r.style.color='var(--rouge)';r.textContent=j.error;return;}
-  x.pay_status='pack';x.pack_code=code;x.pack_uses=(parseInt(x.pack_uses,10)||0)+1;openResaReal(x.id);
+  x.pay_status='pack';x.pack_code=code;x.pack_uses=(parseInt(x.pack_uses,10)||0)+1;window.__agPacksAt=0;openResaReal(x.id);
   var tp=document.getElementById('rm_tablepick');tp.style.display='';tp.innerHTML='<div style="font-size:12.5px;color:var(--vert)">✓ Séance décomptée · reste '+j.left+'/'+j.sessions+' sur « '+_esc(j.name)+' ».</div>';};
 window.openResaReal=function(id){
   var x=__resaCache.filter(function(r){return r.id===id;})[0];if(!x)return;__resaId=id;
@@ -6146,6 +6156,11 @@ window.saveSite=async function(){
 "Chaque praticienne encaisse ses rendez-vous depuis son lien perso. Offert et montant libre restent réservés à toi.":["Each practitioner checks out her own appointments from her personal link. Free of charge and custom amounts stay with you.", "Cada profesional cobra sus citas desde su enlace personal. Gratis e importe libre quedan solo para ti."],
 "Ce rendez-vous est déjà réglé":["This appointment is already paid", "Esta cita ya está pagada"],
 "La cliente vient de payer par QR":["The client has just paid by QR", "La clienta acaba de pagar por QR"],
+"Aucune séance utilisée":["No session used yet", "Ninguna sesión usada"],
+"réservée":["booked", "reservada"],
+"Copier son lien de suivi":["Copy her tracking link", "Copiar su enlace de seguimiento"],
+"L'envoyer par e-mail":["Email it to her", "Enviárselo por e-mail"],
+"✓ E-mail envoyé":["✓ Email sent", "✓ E-mail enviado"],
 "Le reste du ticket se valide juste après.":["The rest of the ticket is confirmed right after.", "El resto del ticket se valida justo después."],
 "Encaisser le reste":["Check out the rest", "Cobrar el resto"],
 "Abonnement":["Membership", "Abono"],
