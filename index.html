@@ -208,6 +208,9 @@
   .cd-ts{display:flex;flex-direction:column;gap:4px;justify-content:center}.cd-t{display:flex;justify-content:space-between;border-bottom:1px solid var(--line,#eee);padding:4px 0;font-size:14px}
   .cd-tb{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px}.cd-tb td{padding:7px 6px;border-bottom:1px solid var(--line,#eee);vertical-align:top}
   .cd-tb small{display:block;color:var(--muted);font-size:11px}.cd-n{text-align:right;white-space:nowrap;font-weight:600}.cd-off{opacity:.5}.cd-st{font-style:normal;font-size:11px;color:var(--muted)}
+  .cd-p{border:1px solid var(--line,#eee);border-radius:14px;padding:0 14px;margin-bottom:8px;background:#fff}.cd-p summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;cursor:pointer;list-style:none;font-size:15px}.cd-p summary::-webkit-details-marker{display:none}.cd-p summary small,.cd-open small{display:block;color:var(--muted);font-size:12px;font-weight:500}.cd-p summary>b:after{content:' ▾';color:var(--muted);font-weight:400}.cd-p[open] summary>b:after{content:' ▴'}
+  .cd-open{border:1px solid var(--gold);background:var(--gold-soft);border-radius:14px;padding:0 14px 10px;margin-bottom:12px}.cd-open .cd-t{align-items:center}
+  .pos-cr{color:var(--vert)}.cf-till{display:flex;gap:10px;align-items:flex-start;margin:14px 0 4px;font-size:13.5px;cursor:pointer}.cf-till input{width:18px;height:18px;flex:none;margin-top:1px}.cf-till small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
   #cashDay .pos-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
   @media(max-width:600px){.cd-sum{grid-template-columns:1fr}}
   .pos-sheet{background:var(--bg);border-radius:22px;width:min(1200px,100%);height:min(800px,100%);display:grid;grid-template-columns:300px minmax(0,1fr) 340px;overflow:hidden;box-shadow:var(--shadow-lg)}
@@ -3737,13 +3740,21 @@ function _posClientPacks(){var P=window.__pos;if(!P||!P.cl)return [];var em=Stri
   return (P.packs||[]).filter(function(g){return g.status==='active'&&g.left>0&&!(g.expires_at&&Date.parse(g.expires_at)<now)&&((em&&String(g.buyer_email||'').toLowerCase()===em)||(nm&&_nrNorm(g.buyer_name||'')===nm));});}
 function _posUsed(code){return ((window.__pos&&window.__pos.lines)||[]).filter(function(l){return l.k==='use'&&l.ref===code;}).length;}
 function _posAutoUse(){var P=window.__pos,CP=_posClientPacks();P.lines=P.lines.map(function(l){if(l.k!=='svc')return l;var g=CP.filter(function(g){return (g.items||[]).some(function(n){return _normKey(n)===_normKey(l.ref);})&&_posUsed(g.code)<g.left;})[0];return g?{k:'use',ref:g.code,q:1,name:l.name,sub:'Séance du pack '+g.pack_name,unit:0}:l;});}
-function _posTotal(){var c=_posClub();return (c?[c]:((window.__pos&&window.__pos.lines)||[])).reduce(function(a,l){return a+(l.unit||0)*(l.q||1);},0);}
+function _posSum(L){return (L||[]).reduce(function(a,l){return a+(l.unit||0)*(l.q||1);},0);}
+function _posTotal(){var c=_posClub(),P=window.__pos;if(c)return c.unit;return _posSum(P&&P.lines)+_posSum(_posCredits());}
+/* déjà payé ou accordé à la réservation : même calcul que api/stripe (saleCredits) */
+function _resaCredits(x){if(!x||['paid','pack','member','voucher'].indexOf(x.pay_status||'')>=0)return [];var n=function(v){return Math.max(0,parseInt(v,10)||0);},o=[],add=function(t,v){if(v>0)o.push({name:t,unit:v});};
+  if(x.pay_status==='deposit')add('Acompte déjà payé',n(x.pay_amount)-n(x.refund_amount));add('Carte cadeau déjà utilisée',n(x.gift_amount));add('Code promo'+(x.promo_code?' '+x.promo_code:''),n(x.promo_amount));add('Remise Privilege Club',n(x.member_off));return o;}
+function _posCredits(){var P=window.__pos;if(!P)return [];var t=_posSum(P.lines.filter(function(l){return l.k!=='club';}));return (P.credits||[]).map(function(c){var v=Math.min(t,c.unit);t-=v;return {name:c.name,unit:-v};}).filter(function(c){return c.unit;});}
+function _posStaffSel(){var P=window.__pos;if(!P.lines.some(function(l){return l.k==='svc'||l.k==='use'||l.k==='free'||l.first;}))return '';var S=(window.__resaStaff||[]).filter(function(s){return s.active!==false;}),cur=(P.staff||[]).join(',');if(S.length<2)return '';
+  var O=S.map(function(s){return [String(s.id),s.name];});if((P.staff||[]).length>1)O.unshift([cur,P.staff.map(_staffName).join(' + ')]);
+  return '<label class="pos-lab" for="pos_staff">Soin fait par</label><select class="pos-in" id="pos_staff"><option value="">—</option>'+O.map(function(o){return '<option value="'+_esc(o[0])+'"'+(o[0]===cur?' selected':'')+'>'+_esc(o[1])+'</option>';}).join('')+'</select>';}
 window.openPOS=async function(o){o=o||{};
   var P=window.__pos={cl:null,newCl:null,cq:'',lines:[],tab:'svc',cat:'',sq:'',pay:'card',resaId:o.resaId||null,mail:true,done:null,qr:null,packs:window.__agPacks||[]};
   var m=document.getElementById('posModal');if(!m){m=document.createElement('div');m.id='posModal';document.body.appendChild(m);m.addEventListener('click',_posClick);m.addEventListener('input',_posInput);m.addEventListener('change',_posChange);}
   m.style.display='flex';
   if(o.resaId){var x=o.resa||(__resaCache||[]).filter(function(r){return String(r.id)===String(o.resaId);})[0];
-    if(x){P.cl={name:x.name||'',email:x.email||'',phone:x.phone||''};
+    if(x){P.credits=_resaCredits(x);P.staff=x.staff_pending?[]:[x.staff_id,x.staff2_id].filter(Boolean).map(String);P.cl={name:x.name||'',email:x.email||'',phone:x.phone||''};
       String(x.service||'').split(' + ').forEach(function(n){var d=_posCarte().filter(function(c){return _normKey(c.name)===_normKey(n);})[0];if(d)P.lines.push({k:'svc',ref:d.name,q:1,name:d.name,unit:_posCents(d.price)});});}}
   if(o.client)P.cl=o.client;if(o.lines)P.lines=o.lines;if(P.cl&&!_posEmailOk())P.clMail=1;
   if(o.plan)_posAddPlan(o.plan.k,o.plan.ref,o.plan.first);
@@ -3755,7 +3766,7 @@ window.openPOS=async function(o){o=o||{};
   if(P.qr||P.done)return;
   _posDraw();
 };
-function _posClose(){var m=document.getElementById('posModal');if(m)m.style.display='none';if(window.__pos&&window.__pos.timer)clearInterval(window.__pos.timer);window.__pos=null;}
+function _posClose(){var Q=window.__pos;if(Q&&Q.qr&&!Q.done)_stripeApi({action:'saleCancel',id:Q.qr.id});var m=document.getElementById('posModal');if(m)m.style.display='none';if(window.__pos&&window.__pos.timer)clearInterval(window.__pos.timer);window.__pos=null;}
 function _posDraw(){var m=document.getElementById('posModal'),P=window.__pos;if(!m||!P)return;
   if(P.done){var d=P.done;m.innerHTML='<div class="pos-sheet"><div class="pos-fin" id="pos_done"><div class="pos-okc">✓</div><h3>'+(d.total?'Encaissé '+_posMoney(d.total):'Validé · séance de pack')+'</h3><p><span>'+_esc((POS_PAY.filter(function(p){return p[0]===d.method;})[0]||['','Séance de pack'])[1])+'</span>'+(d.cl&&d.cl.name?' · '+_esc(d.cl.name):'')+' · Ticket '+_esc(d.number||'')+'</p>'+
       ((d.codes||[]).length?'<ul>'+d.codes.map(function(c){return '<li><span>'+_esc(c.label||({gift:'Carte cadeau',pack:'Pack',club:'Abonnement',use:'Séance de pack'}[c.kind])||c.kind)+'</span> · <b>'+_esc(c.code)+'</b>'+(c.bon?' · <a href="'+_esc(c.bon)+'" target="_blank" rel="noopener">bon</a>':'')+'</li>';}).join('')+'</ul>':'')+
@@ -3786,15 +3797,17 @@ function _posTiles(){var box=document.getElementById('pos_tiles'),P=window.__pos
   box.innerHTML=L.length?L.map(function(d){var cc=(window._catColorOf&&_catColorOf(d.name))||null;return '<button class="pos-tile" style="--c:'+((cc&&cc.col)||'#E88FA8')+'" data-p="svc" data-v="'+_esc(d.name)+'"><b>'+_esc(d.name)+'</b><span>'+(parseInt(d.dur,10)||'')+(d.dur?' min':'')+'</span><span class="pr">'+_posMoney(_posCents(d.price))+'</span></button>';}).join(''):'<p class="pos-mut">Aucun soin trouvé.</p>';}
 function _posTk(){var b=document.getElementById('pos_tk'),P=window.__pos;if(!b)return;var T=_posTotal(),club=_posClub(),needCl=!P.cl&&P.lines.some(function(l){return l.k==='pack'||l.k==='gift'||l.k==='use'||l.k==='club';});
   b.innerHTML='<div class="pos-h"><h3>Ticket</h3></div><div class="pos-b">'+(P.lines.length?P.lines.map(function(l,i){return '<div class="pos-line"><div class="n"><b>'+_esc(l.name)+'</b>'+(l.sub?'<small>'+_esc(l.sub)+'</small>':'')+'</div>'+(l.k==='prod'?'<div class="pos-q"><button data-p="qm" data-v="'+i+'" aria-label="Moins">−</button>'+l.q+'<button data-p="qp" data-v="'+i+'" aria-label="Plus">+</button></div>':'')+'<b class="pos-amt">'+(l.unit?_posMoney(l.unit*(l.q||1)):'inclus')+'</b><button class="pos-lnk" data-p="rm" data-v="'+i+'" aria-label="Retirer">✕</button></div>';}).join(''):'<p class="pos-mut">Ajoute un soin, un pack, une carte cadeau, un produit ou un montant.</p>')+
+    (club?[]:_posCredits()).map(function(c){return '<div class="pos-line pos-cr"><div class="n"><span>'+_esc(c.name)+'</span></div><b class="pos-amt">−'+_posMoney(-c.unit)+'</b></div>';}).join('')+_posStaffSel()+
     '<div class="pos-tot"><span>Total</span><span id="pos_total">'+_posMoney(T)+'</span></div>'+
     (T?'<div class="pos-pays">'+POS_PAY.filter(function(p){return !club||p[0]==='stripe_qr';}).map(function(p){return '<button class="pos-pay'+(P.pay===p[0]?' on':'')+'" data-p="pay" data-m="'+p[0]+'">'+p[1]+'</button>';}).join('')+'</div>':'')+
     _posClubBox()+(P.cl&&P.cl.email&&!club?'<label class="pos-mail"><input type="checkbox" id="pos_mail"'+(P.mail?' checked':'')+'> Envoyer les codes à '+_esc(P.cl.email)+'</label>':'')+
     (needCl?'<div class="pos-err">Choisis ou crée une cliente : pack, abonnement, carte cadeau ou séance ont besoin d\'une fiche.</div>':'')+
     '<div id="pos_res" class="pos-err" style="display:none"></div><button class="btn gold pos-ok" id="pos_ok" data-p="ok"'+(!P.lines.length||needCl||(club&&!(P.terms&&_posEmailOk()))?' disabled':'')+'>'+(T?'Encaisser '+_posMoney(T):(P.lines.length?'Valider (séance de pack)':'Encaisser'))+'</button></div>';}
-function _posReqLines(){return window.__pos.lines.map(function(l){if(l.k==='gift')return {k:'gift',amount:l.unit/100,q:l.q||1};if(l.k==='free')return {k:'free',amount:l.unit/100,label:l.name,q:1};return l.first?{k:l.k,ref:l.ref,q:l.q||1,first:l.first}:{k:l.k,ref:l.ref,q:l.q||1};});}
+function _posReqLines(){return window.__pos.lines.map(function(l){if(l.k==='gift')return {k:'gift',amount:l.unit/100,q:l.q||1};if(l.k==='free')return {k:'free',amount:l.unit/100,label:l.name,q:1};if(l.k==='use')return {k:'use',ref:l.ref,q:1,svc:l.name};return l.first?{k:l.k,ref:l.ref,q:l.q||1,first:l.first}:{k:l.k,ref:l.ref,q:l.q||1};});}
 async function _posValidate(){var P=window.__pos,T=_posTotal(),btn=document.getElementById('pos_ok'),r=document.getElementById('pos_res');btn.disabled=true;btn.textContent='Enregistrement…';
   var club=_posClub(),method=club?'stripe_qr':(T?P.pay:'pack');
-  var j=await _stripeApi(club?{action:'clubStart',clubId:club.ref,client:P.cl||{},terms:!!P.terms,resaId:P.resaId,first:club.first||''}:{action:'saleCreate',client:P.cl||{},lines:_posReqLines(),method:method,resaId:P.resaId,mail:!!(P.cl&&P.cl.email&&P.mail)});
+  var j=await _stripeApi(club?{action:'clubStart',clubId:club.ref,client:P.cl||{},terms:!!P.terms,resaId:P.resaId,first:club.first||''}:{action:'saleCreate',client:P.cl||{},lines:_posReqLines(),method:method,resaId:P.resaId,staff:P.staff||[],expect:T,mail:!!(P.cl&&P.cl.email&&P.mail)});
+  if(j&&j.code==='price'){try{if(window.loadSite)await window.loadSite();await loadResa();}catch(e){}if(window.__pos!==P)return;P.lines.forEach(function(l){if(l.k==='svc'){var d=_posCarte().filter(function(c){return c.name===l.ref;})[0];if(d)l.unit=_posCents(d.price);}});var _x=(__resaCache||[]).filter(function(q){return String(q.id)===String(P.resaId);})[0];if(_x)P.credits=_resaCredits(_x);_posTk();var _r=document.getElementById('pos_res');_r.style.display='';_r.textContent=j.error;return;}
   if(!j||j.error||!j.ok){r.style.display='';r.textContent=(j&&j.error)||'Erreur';btn.disabled=false;btn.textContent=T?'Encaisser '+_posMoney(T):'Valider (séance de pack)';return;}
   if(method==='stripe_qr'&&j.url){P.qr={id:j.sale.id,url:j.url,total:T,number:j.sale.number};_posDraw();_posQrPoll();return;}
   P.done={total:T,method:method,number:j.sale.number,codes:j.sale.codes||[],cl:P.cl,mailed:!!(P.cl&&P.cl.email&&P.mail&&(j.sale.codes||[]).some(function(c){return c.kind!=='use';}))};_posDraw();}
@@ -3841,22 +3854,25 @@ function _posClick(e){var P=window.__pos;if(!P)return;if(e.target.id==='posModal
   _posTk();}
 function _posInput(e){var P=window.__pos;if(!P)return;if(e.target.id==='pos_cq'){P.cq=e.target.value;_posClRes();}if(e.target.id==='pos_sq'){P.sq=e.target.value;_posTiles();}if(e.target.id==='pos_cem'&&P.cl){P.cl.email=e.target.value.trim();_posOkState();}}
 function _posOkState(){var P=window.__pos,b=document.getElementById('pos_ok');if(b&&P&&_posClub())b.disabled=!(P.cl&&P.terms&&_posEmailOk());}
-function _posChange(e){if(e.target.id==='pos_mail'&&window.__pos)window.__pos.mail=e.target.checked;if(e.target.id==='pos_terms'&&window.__pos){window.__pos.terms=e.target.checked;_posOkState();}}
+function _posChange(e){if(e.target.id==='pos_staff'&&window.__pos){window.__pos.staff=e.target.value?e.target.value.split(','):[];return;}if(e.target.id==='pos_mail'&&window.__pos)window.__pos.mail=e.target.checked;if(e.target.id==='pos_terms'&&window.__pos){window.__pos.terms=e.target.checked;_posOkState();}}
 function _cdRange(){var d=new Date(),a=new Date(d.getFullYear(),d.getMonth(),d.getDate()),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);return {from:a.toISOString(),to:b.toISOString(),label:a.toLocaleDateString(window.__loc||'fr-CH',{weekday:'long',day:'numeric',month:'long'})};}
 function _cdMeth(m){return (POS_PAY.filter(function(p){return p[0]===m;})[0]||['',m==='pack'?'Séance de pack':m])[1];}
 window.openCashDay=async function(){var m=document.getElementById('cashDay');
   if(!m){m=document.createElement('div');m.id='cashDay';m.className='pos-modal';document.body.appendChild(m);
-    m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-a="x"]')){m.style.display='none';return;}if(e.target.closest('[data-a="close"]'))_cdClose();});}
+    m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-a="x"]')){m.style.display='none';return;}var op=e.target.closest('[data-open]');if(op){m.style.display='none';openPOS({resaId:op.dataset.open,resa:(window.__cdOpen||{})[op.dataset.open]});return;}if(e.target.closest('[data-a="close"]'))_cdClose();});}
   var R=_cdRange();m.style.display='flex';m.innerHTML='<div class="pos-sheet cd-sheet"><div class="pos-h"><h3>Caisse du jour · '+_esc(R.label)+'</h3><button class="pos-x" data-a="x" aria-label="Fermer">✕</button></div><p class="pos-wait">Chargement…</p></div>';
   var j=await _stripeApi({action:'saleList',from:R.from,to:R.to});var sh=m.querySelector('.cd-sheet');if(!sh)return;
   if(!j||j.error){sh.lastChild.textContent=(j&&j.error)||'Erreur';return;}
-  var T=j.totals||{all:0,count:0},S=j.sales||[];
+  var T=j.totals||{all:0,count:0},S=j.sales||[];window.__cdOpen={};var _need=(j.open||[]).map(function(o){return o.id;}).filter(function(id){return !(__resaCache||[]).some(function(r){return String(r.id)===String(id);});});if(_need.length){try{var _q=await sb.from('reservations').select('*').in('id',_need);((_q&&_q.data)||[]).forEach(function(r){window.__cdOpen[r.id]=r;});}catch(e){}}
   var tot=POS_PAY.concat([['pack','Séance de pack']]).filter(function(p){return T[p[0]];}).map(function(p){return '<div class="cd-t"><span>'+_esc(p[1])+'</span><b>'+_posMoney(T[p[0]])+'</b></div>';}).join('');
-  var rows=S.map(function(x){var t=new Date(x.paid_at||x.created_at);var hm=('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);var st=x.status==='paid'?'':' <em class="cd-st">'+(x.status==='pending'?'en attente':'annulé')+'</em>';
+  var _hm2=function(d){var t=new Date(d);return ('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);};var TG={paid:'déjà payé',pack:'séance de pack',member:'Privilege Club',voucher:'bon partenaire',free:'offert'};
+  var ppl=(j.byStaff||[]).map(function(p){return '<details class="cd-p"><summary><span><b>'+_esc(p.name||'Salon')+'</b>'+(p.done?'<small>'+p.done+' soin(s) réalisé(s)</small>':'<small>Ventes sans praticienne</small>')+'</span><b>'+_posMoney(p.total)+'</b></summary>'+Object.keys(p.methods||{}).map(function(m){return '<div class="cd-t"><span>'+_esc(_cdMeth(m))+'</span><b>'+_posMoney(p.methods[m])+'</b></div>';}).join('')+'<table class="cd-tb"><tbody>'+(p.items||[]).map(function(i){return '<tr><td>'+_hm2(i.at)+'</td><td>'+_esc(i.name)+'<small>'+_esc(i.client||'')+'</small>'+(i.duo?'<small>duo, moitié</small>':'')+'</td><td class="cd-n">'+(TG[i.tag]||_posMoney(i.amount))+'</td></tr>';}).join('')+'</tbody></table></details>';}).join('');
+  var opn=(j.open||[]).map(function(o){return '<div class="cd-t"><span><b>'+_hm2(o.at)+' · '+_esc(o.client)+'</b><small>'+_esc(o.service+(o.names?' · '+o.names:''))+'</small></span><button class="btn ghost sm" data-open="'+_esc(o.id)+'">Encaisser</button></div>';}).join('');
+  var rows=S.map(function(x){var hm=_hm2(x.paid_at||x.created_at);var st=x.status==='paid'?'':' <em class="cd-st">'+(x.status==='pending'?'en attente':'annulé')+'</em>';
     return '<tr class="'+(x.status==='paid'?'':'cd-off')+'"><td>'+hm+'</td><td>'+_esc(x.client_name||'—')+'<small>'+_esc((x.lines||[]).map(function(l){return l.name||'';}).join(', '))+'</small></td><td>'+_esc(_cdMeth(x.method))+st+'</td><td class="cd-n">'+_posMoney(x.total)+'</td></tr>';}).join('');
   sh.innerHTML='<div class="pos-h"><h3>Caisse du jour · '+_esc(R.label)+'</h3><button class="pos-x" data-a="x" aria-label="Fermer">✕</button></div>'+
     '<div class="cd-sum"><div class="cd-big"><span>Total encaissé</span><b id="cd_all">'+_posMoney(T.all||0)+'</b><small><span id="cd_count">'+(T.count||0)+'</span> ticket(s)</small></div><div class="cd-ts">'+(tot||'<p class="pos-wait">Aucun encaissement aujourd\'hui.</p>')+'</div></div>'+
-    (rows?'<table class="cd-tb"><tbody>'+rows+'</tbody></table>':'')+
+    (opn?'<div class="cd-open"><div class="pos-lab">Reste à encaisser</div>'+opn+'</div>':'')+(ppl?'<div class="pos-lab">Par praticienne</div>'+ppl:'')+(rows?'<div class="pos-lab">Tickets</div><table class="cd-tb"><tbody>'+rows+'</tbody></table>':'')+
     '<div class="pos-row"><p id="cd_res" class="pos-wait"></p><button class="btn gold" data-a="close"'+(T.count?'':' disabled')+'>Clôturer la journée</button></div>';};
 async function _cdClose(){var b=document.querySelector('#cashDay [data-a="close"]'),r=document.getElementById('cd_res');if(!b||b.disabled)return;b.disabled=true;var R=_cdRange();
   var j=await _stripeApi({action:'saleClose',from:R.from,to:R.to,label:R.label});
@@ -3928,7 +3944,7 @@ function _posClubFirst(name){var P=window.__pos,l=_posClub();if(!l)return;if(l.f
   l.sub=(_planGet('club',l.ref)||{}).sub||'';}
 function _posRest(){return ((window.__pos&&window.__pos.lines)||[]).filter(function(l){return l.k!=='club';});}
 function _posEmailOk(){var P=window.__pos;return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String((P.cl&&P.cl.email)||'').trim());}
-function _posClubBox(){var P=window.__pos,l=_posClub();if(!l)return '';var p=_planGet('club',l.ref),R=_posRest(),rt=R.reduce(function(a,x){return a+(x.unit||0)*(x.q||1);},0);
+function _posClubBox(){var P=window.__pos,l=_posClub();if(!l)return '';var p=_planGet('club',l.ref),R=_posRest(),rt=_posSum(R)+_posSum(_posCredits());
   return '<div class="pos-club">'+(p&&p.items.length?'<div class="pos-lab">Soin compris utilisé aujourd\'hui</div><div class="nr-plc">'+p.items.map(function(n,i){return '<button type="button" class="pos-chip'+(l.first===n?' on':'')+'" data-p="cfirst" data-v="'+i+'">'+_esc(n)+'</button>';}).join('')+'</div>':'')+
     (P.cl&&!P.clMail?'':P.cl?'<input class="pos-in" id="pos_cem" placeholder="E-mail de la cliente (obligatoire)" inputmode="email" value="'+_esc(P.cl.email||'')+'">':'')+
     '<label class="pos-mail"><input type="checkbox" id="pos_terms"'+(P.terms?' checked':'')+'><span>La cliente accepte l\'abonnement et le débit de sa carte chaque mois</span></label>'+
@@ -4804,6 +4820,7 @@ function renderCfTables(){
       html+='<div class="cf-tr"><input placeholder="Nom (T1, Terrasse…)" value="'+_esc(t.name||'')+'" oninput="cfEditTable('+i+',\'name\',this.value)"><input type="number" min="1" style="max-width:92px" placeholder="Pers." value="'+(t.seats||'')+'" oninput="cfEditTable('+i+',\'seats\',this.value)"><span style="cursor:pointer;color:var(--muted);font-size:16px" onclick="cfDelTable('+i+')">✕</span></div>';
     }
   });
+  if(beauty&&_agOn()&&html)html+='<label class="cf-till"><input type="checkbox" id="cf_staffTill"'+(((window.__resaCfg||{}).staffTill===false)?'':' checked')+' onchange="window.__resaCfg.staffTill=this.checked"><span><b>L\'équipe peut encaisser</b><small>Chaque praticienne encaisse ses rendez-vous depuis son lien perso. Offert et montant libre restent réservés à toi.</small></span></label>';
   box.innerHTML=html||'<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">'+(beauty?'Aucun·e praticien·ne.':'Aucune table.')+'</div>';
 }
 window.cfStaffPhoto=async function(i,inp){var t=window.__resaStaff[i],f=inp&&inp.files&&inp.files[0];if(!t||!t.id||!f)return;
@@ -6112,6 +6129,23 @@ window.saveSite=async function(){
 "Soin compris utilisé aujourd'hui":["Included treatment used today", "Servicio incluido que se usa hoy"],
 "E-mail de la cliente (obligatoire)":["Client email (required)", "E-mail de la clienta (obligatorio)"],
 "La cliente accepte l'abonnement et le débit de sa carte chaque mois":["The client accepts the membership and the monthly charge to her card", "La clienta acepta el abono y el cargo mensual en su tarjeta"],
+"Soin fait par":["Treatment done by", "Servicio hecho por"],
+"Acompte déjà payé":["Deposit already paid", "Anticipo ya pagado"],
+"Carte cadeau déjà utilisée":["Gift card already used", "Tarjeta regalo ya usada"],
+"Remise Privilege Club":["Privilege Club discount", "Descuento Privilege Club"],
+"déjà payé":["already paid", "ya pagado"],
+"séance de pack":["pack session", "sesión de pack"],
+"bon partenaire":["partner voucher", "bono de socio"],
+"offert":["free of charge", "gratis"],
+"Ventes sans praticienne":["Sales without a practitioner", "Ventas sin profesional"],
+"duo, moitié":["duo, half", "dúo, mitad"],
+"Reste à encaisser":["Still to be charged", "Pendiente de cobrar"],
+"Par praticienne":["By practitioner", "Por profesional"],
+"Tickets":["Tickets", "Tickets"],
+"L'équipe peut encaisser":["The team can check out clients", "El equipo puede cobrar"],
+"Chaque praticienne encaisse ses rendez-vous depuis son lien perso. Offert et montant libre restent réservés à toi.":["Each practitioner checks out her own appointments from her personal link. Free of charge and custom amounts stay with you.", "Cada profesional cobra sus citas desde su enlace personal. Gratis e importe libre quedan solo para ti."],
+"Ce rendez-vous est déjà réglé":["This appointment is already paid", "Esta cita ya está pagada"],
+"La cliente vient de payer par QR":["The client has just paid by QR", "La clienta acaba de pagar por QR"],
 "Le reste du ticket se valide juste après.":["The rest of the ticket is confirmed right after.", "El resto del ticket se valida justo después."],
 "Encaisser le reste":["Check out the rest", "Cobrar el resto"],
 "Abonnement":["Membership", "Abono"],
@@ -6131,6 +6165,9 @@ window.saveSite=async function(){
     [/^(\d+) séance\(s\) · (\d+) mois$/,"$1 session(s) · $2 months","$1 sesión(es) · $2 meses"],
     [/^par mois · engagement (\d+) mois$/,"per month · $1-month minimum","al mes · mínimo $1 meses"],
     [/^(\d+) séance\(s\) · (\d+) mois · 1re séance : (.+)$/,"$1 session(s) · $2 months · 1st session: $3","$1 sesión(es) · $2 meses · 1.ª sesión: $3"],
+    [/^(\d+) soin\(s\) réalisé\(s\)$/,"$1 treatment(s) done","$1 servicio(s) hecho(s)"],
+    [/^Code promo (.+)$/,"Promo code $1","Código promo $1"],
+    [/^Le total a changé : (.+)\. Vérifie le ticket\.$/,"The total has changed: $1. Check the ticket.","El total ha cambiado: $1. Revisa el ticket."],
     [/^Au prix normal : (.+)$/,"At the regular price: $1","A precio normal: $1"],
     [/^Le reste du ticket \((.+)\) s'encaisse juste après\.$/,"The rest of the ticket ($1) is charged right after.","El resto del ticket ($1) se cobra justo después."],
     [/^Ce soin n'est pas inclus dans le pack : (.+)$/,"This treatment is not in the pack: $1","Este servicio no está en el pack: $1"],
