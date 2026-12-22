@@ -187,6 +187,7 @@ module.exports = async function handler(req, res) {
     if (!code) return null;
     const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&code=eq." + encodeURIComponent(String(code).toUpperCase().replace(/\s+/g, "")) + "&select=*");
     const x = g.ok && Array.isArray(g.data) && g.data[0];
+    if (x && cfg.ui === "v2") await packSync(URL_, KEY, blogId, [x]);
     if (!x || x.status !== "active" || !(x.left > 0)) return null;
     if (x.expires_at && new Date(x.expires_at).getTime() < Date.now()) return null;
     return x;
@@ -628,7 +629,8 @@ module.exports = async function handler(req, res) {
     return json(res, 200, { ok: true, status: st });
   }
   if (action === "packList") {
-    const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,pack_name,sessions,left,amount,status,buyer_name,buyer_email,buyer_phone,expires_at,created_at,log&order=created_at.desc&limit=500");
+    const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&select=id,code,pack_name,sessions,left,amount,status,items,buyer_name,buyer_email,buyer_phone,expires_at,created_at,log&order=created_at.desc&limit=500");
+    if (g.ok && cfg.ui === "v2") await packSync(URL_, KEY, blogId, g.data);
     return json(res, 200, { ok: true, packs: g.ok ? g.data : [] });
   }
   if (action === "packUse") {
@@ -660,6 +662,29 @@ module.exports = async function handler(req, res) {
     let mailed = false;
     if (email) { try { mailed = !!(await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blogId }))); } catch (e) { mailed = false; } }
     return json(res, 200, { ok: true, pack: x, mailed: mailed });
+  }
+  if (action === "packBack") {
+    // RDV annulé ou supprimé par le salon : ses séances reviennent sur le(s) pack(s), une seule fois
+    const resaId = String(b.resaId || "").trim(); if (!/^[0-9a-f-]{36}$/i.test(resaId)) return json(res, 400, { error: "RDV invalide" });
+    const g = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&log=cs." + encodeURIComponent(JSON.stringify([{ resa: resaId }])) + "&select=*");
+    if (!g.ok) return json(res, 502, { error: "Pack illisible, réessaie" });
+    let back = 0; const packs = [];
+    // la gérante garde la séance décomptée (annulation tardive) : noté dans le journal, plus jamais rendue d'office
+    if (b.keep) { for (const pk of (Array.isArray(g.data) ? g.data : [])) await sb(URL_, KEY, "client_packs?id=eq." + encodeURIComponent(pk.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ log: (Array.isArray(pk.log) ? pk.log : []).concat([{ at: new Date().toISOString(), ev: "kept", resa: resaId }]) }) }); return json(res, 200, { ok: true, back: 0, kept: true }); }
+    for (const pk of (Array.isArray(g.data) ? g.data : [])) { const n = await packGiveBack(URL_, KEY, pk, [resaId]); if (n) { back += n; packs.push({ code: pk.code, name: pk.pack_name, left: pk.left, sessions: pk.sessions }); } }
+    if (back) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId) + "&blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pack_uses: 0 }) });
+    return json(res, 200, { ok: true, back: back, packs: packs });
+  }
+  if (action === "packCreate") {
+    // nouveau pack depuis le rendez-vous ou la caisse : ajouté au catalogue sans passer par la Configuration
+    const it = (await carteItems()).filter(function (x) { return x && nkey(x.name) === nkey(b.service); })[0]; if (!it) return json(res, 400, { error: "Choisis un soin de la carte" });
+    const n = parseInt(b.sessions, 10) || 0, pr = Math.round(parseFloat(b.price) || 0), mo = parseInt(b.months, 10) || 12;
+    if (n < 1 || n > 50) return json(res, 400, { error: "Nombre de séances : entre 1 et 50" });
+    if (pr < 1 || pr > 20000) return json(res, 400, { error: "Indique le prix du pack" });
+    const pack = { id: "pk" + Date.now().toString(36), name: (String(b.name || "").trim() || it.name + " ×" + n).slice(0, 80), sessions: n, price: pr, months: Math.min(36, Math.max(1, mo)), items: [it.name], off: !b.online };
+    const u = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(blogId), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: Object.assign({}, cfg, { packs: (Array.isArray(cfg.packs) ? cfg.packs : []).concat([pack]) }) }) });
+    if (!u.ok) return json(res, 502, { error: "Pack non enregistré" });
+    return json(res, 200, { ok: true, pack: pack });
   }
   if (action === "packVoid") {
     const r = await sb(URL_, KEY, "client_packs?blog_id=eq." + encodeURIComponent(blogId) + "&code=eq." + encodeURIComponent(String(b.code || "").toUpperCase()), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "void", updated_at: new Date().toISOString() }) });
@@ -804,15 +829,17 @@ module.exports = async function handler(req, res) {
     const carte = await carteItems(); const out = []; let total = 0;
     for (const l of L0) {
       const k = String(l && l.k || ""), q = Math.min(99, Math.max(1, parseInt(l && l.q, 10) || 1));
-      let name = "", unit = 0, ref = String(l && l.ref || "");
+      let name = "", unit = 0, first = "", ref = String(l && l.ref || "");
       if (k === "svc") { const d = carte.filter(function (x) { return x && nkey(x.name) === nkey(ref); })[0]; const c = d ? S.cents(d.price) : null; if (!d || c == null) return { error: "Soin introuvable ou sans prix : " + ref }; name = d.name; unit = c; }
-      else if (k === "pack") { const p = PACKS.filter(function (x) { return String(x.id) === ref; })[0]; if (!p) return { error: "Pack introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100; }
+      else if (k === "pack") { const p = PACKS.filter(function (x) { return String(x.id) === ref; })[0]; if (!p) return { error: "Pack introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100;
+        // 1re séance faite tout de suite (RDV créé avec le pack ou soin déjà sur le ticket) : décomptée au paiement
+        const fs = String(l.first || "").trim(); if (fs) { const its = Array.isArray(p.items) ? p.items : []; if (its.length ? !its.some(function (n) { return nkey(n) === nkey(fs); }) : !carte.some(function (x) { return x && nkey(x.name) === nkey(fs); })) return { error: "Ce soin n'est pas inclus dans le pack : " + fs }; first = fs.slice(0, 120); } }
       else if (k === "gift") { const a = Math.round((parseFloat(l.amount) || 0) * 100); if (!(a >= 100) || a > 500000) return { error: "Montant de carte cadeau invalide" }; name = "Carte cadeau"; unit = a; }
       else if (k === "prod") { const p = PRODUCTS.filter(function (x) { return String(x.id) === ref; })[0]; if (!p) return { error: "Produit introuvable" }; name = p.name; unit = (parseInt(p.price, 10) || 0) * 100; }
       else if (k === "free") { const a = Math.round((parseFloat(l.amount) || 0) * 100); if (!(a > 0) || a > 1000000) return { error: "Montant invalide" }; name = String(l.label || "Montant libre").slice(0, 80); unit = a; }
       else if (k === "use") { const pk = await packRow(ref); if (!pk) return { error: "Pack introuvable, épuisé ou expiré : " + ref }; if (q > pk.left) return { error: "Plus assez de séances sur ce pack" }; name = "Séance · " + pk.pack_name; unit = 0; ref = pk.code; }
       else return { error: "Ligne inconnue" };
-      out.push({ k: k, ref: ref, name: name, q: q, unit: unit, total: unit * q }); total += unit * q;
+      out.push(Object.assign({ k: k, ref: ref, name: name, q: q, unit: unit, total: unit * q }, first ? { first: first } : {})); total += unit * q;
     }
     return { lines: out, total: total };
   }
@@ -846,20 +873,49 @@ module.exports = async function handler(req, res) {
     const fx = await applySale(URL_, KEY, blogId, cfg, sale, { mail: !!b.mail });
     return json(res, 200, { ok: true, sale: { id: sale.id, number: sale.number, total: sale.total, status: "paid", method: m2, codes: fx.codes } });
   }
+  if (action === "clubStart") {
+    // Abonnement vendu au salon : QR vers un Checkout Stripe récurrent (la carte de la cliente est débitée chaque mois)
+    if (!ENABLED) return json(res, 400, { error: "Stripe n'est pas connecté pour cet institut." });
+    const cl = CLUBS.filter(function (c) { return String(c.id) === String(b.clubId); }).map(pubClub)[0]; if (!cl || !(cl.price > 0)) return json(res, 400, { error: "Abonnement introuvable" });
+    const c = b.client || {}, name = String(c.name || "").trim().slice(0, 80), email = String(c.email || "").trim().slice(0, 120), phone = String(c.phone || "").trim().slice(0, 40);
+    if (!name) return json(res, 400, { error: "Choisis ou crée une cliente" });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json(res, 400, { error: "L'abonnement demande l'e-mail de la cliente" });
+    if (!b.terms) return json(res, 400, { error: "La cliente doit accepter les conditions de l'abonnement" });
+    const ex = await sb(URL_, KEY, "members?blog_id=eq." + encodeURIComponent(blogId) + "&status=neq.ended&select=number,club_name,email&limit=5000");
+    const dup = (ex.ok && Array.isArray(ex.data) ? ex.data : []).filter(function (m) { return String(m.email || "").toLowerCase().trim() === email.toLowerCase(); })[0];
+    if (dup) return json(res, 400, { error: "Déjà membre : " + dup.club_name + " · " + dup.number });
+    let resaId = String(b.resaId || "").trim() || null;
+    if (resaId) { const rr = await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(resaId) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=id"); if (!(rr.ok && rr.data && rr.data[0])) resaId = null; }
+    const now = new Date().toISOString(), unit = cl.price * 100;
+    const ins = await sb(URL_, KEY, "sales", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ blog_id: blogId, number: saleNumber(), client_name: name, client_email: email, client_phone: phone || null, lines: [{ k: "club", ref: cl.id, name: cl.name + " · 1er mois", q: 1, unit: unit, total: unit, terms_at: now }], total: unit, method: "stripe_qr", status: "pending", resa_id: resaId, paid_at: null, codes: [], created_by: b._email || null, updated_at: now }) });
+    const sale = ins.ok && Array.isArray(ins.data) && ins.data[0]; if (!sale) return json(res, 500, { error: "Ticket non enregistré" });
+    const meta = { kind: "club", blog: blogId, lang: lang, clubId: cl.id, name: name, phone: phone, bday: "", sale: sale.id, resa: resaId || "", first: String(b.first || "").slice(0, 120) };
+    const back = BASE_URL + "/merci.html?b=" + encodeURIComponent(blogId), en = lang === "en";
+    const ss = await S.call("POST", "/v1/checkout/sessions", { mode: "subscription", customer_email: email, locale: lang, metadata: meta,
+      line_items: [{ quantity: 1, price_data: { currency: "chf", unit_amount: unit, recurring: { interval: "month" }, product_data: { name: (cl.name + " · " + brand).slice(0, 120), description: (en ? "Monthly membership · minimum " : "Abonnement mensuel · engagement minimum ") + cl.months + (en ? " months" : " mois") } } }],
+      subscription_data: { metadata: meta, description: brand + " · " + cl.name },
+      custom_text: { submit: { message: en ? "CHF " + cl.price + " is charged to this card every month. Minimum commitment: " + cl.months + " months." : cl.price + " CHF débités chaque mois sur cette carte. Engagement minimum : " + cl.months + " mois." } },
+      success_url: back + "&paid=1", cancel_url: back + "&cancelled=1" }, { account: ACCT });
+    await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(sale.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(ss.ok ? { stripe_session: ss.data.id } : { status: "cancelled", updated_at: new Date().toISOString() }) });
+    if (!ss.ok) return json(res, 502, { error: S.errMsg(ss) });
+    return json(res, 200, { ok: true, sale: { id: sale.id, number: sale.number, total: sale.total, status: "pending", codes: [] }, url: ss.data.url });
+  }
   if (action === "saleStatus" || action === "saleCancel") {
     const r0 = await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(String(b.id || "")) + "&blog_id=eq." + encodeURIComponent(blogId) + "&select=*");
     const sale = r0.ok && Array.isArray(r0.data) && r0.data[0]; if (!sale) return json(res, 404, { error: "Ticket introuvable" });
     if (action === "saleCancel") {
       if (sale.status !== "pending") return json(res, 400, { error: "Ce ticket n'est plus en attente" });
-      if (sale.stripe_session && ACCT) { const cs = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session), null, { account: ACCT }); if (cs.ok && cs.data.payment_status === "paid") { const f = await saleFinalize(URL_, KEY, cs.data); return json(res, 400, { error: "Déjà payé", status: "paid", codes: f.codes || [] }); } await S.call("POST", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session) + "/expire", {}, { account: ACCT }); }
+      if (sale.stripe_session && ACCT) { const cs = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session), null, { account: ACCT }); if (cs.ok && cs.data.payment_status === "paid") { const f = await finalize(URL_, KEY, ACCT, cs.data); if (f && (f.error || f.pending)) return json(res, 200, { ok: true, status: "pending" }); return json(res, 400, { error: "Déjà payé", status: "paid", codes: f.codes || [] }); } await S.call("POST", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session) + "/expire", {}, { account: ACCT }); }
       await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(sale.id) + "&status=eq.pending", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }) });
       return json(res, 200, { ok: true, status: "cancelled" });
     }
     if (sale.status === "pending" && sale.stripe_session && ACCT) {
       const cs = await S.call("GET", "/v1/checkout/sessions/" + encodeURIComponent(sale.stripe_session), null, { account: ACCT });
-      if (cs.ok && cs.data.payment_status === "paid") { const f = await saleFinalize(URL_, KEY, cs.data); return json(res, 200, { ok: true, status: "paid", codes: f.codes || [] }); }
+      if (cs.ok && cs.data.payment_status === "paid") { const f = await finalize(URL_, KEY, ACCT, cs.data); if (f && (f.error || f.pending)) return json(res, 200, { ok: true, status: "pending" }); return json(res, 200, { ok: true, status: "paid", codes: f.codes || [] }); }
       if (cs.ok && cs.data.status === "expired") { await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(sale.id) + "&status=eq.pending", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "cancelled", updated_at: new Date().toISOString() }) }); return json(res, 200, { ok: true, status: "cancelled" }); }
     }
+    // abonnement : payé mais membre en cours de création par le webhook → encore un instant
+    if (sale.status === "paid" && !(sale.codes || []).length && (sale.lines || []).some(function (l) { return l.k === "club"; })) return json(res, 200, { ok: true, status: "pending" });
     return json(res, 200, { ok: true, status: sale.status, codes: sale.codes || [] });
   }
   if (action === "saleList" || action === "saleClose") {
@@ -888,7 +944,7 @@ async function usePackCode(URL_, KEY, blog, code, n, resaId, service) {
   return { code: pk.code, name: pk.pack_name, left: left, sessions: pk.sessions };
 }
 async function applySale(URL_, KEY, blog, cfg, sale, opt) {
-  opt = opt || {}; const codes = [], lang = cfg.lang === "en" ? "en" : "fr", brand = String(cfg.name || "").trim() || "L'institut";
+  opt = opt || {}; let packUses = 0, packCode = null; const codes = [], lang = cfg.lang === "en" ? "en" : "fr", brand = String(cfg.name || "").trim() || "L'institut";
   const client = { name: sale.client_name || "", email: sale.client_email || "", phone: sale.client_phone || "" };
   const PK = Array.isArray(cfg.packs) ? cfg.packs : [];
   for (const l of (sale.lines || [])) {
@@ -897,8 +953,9 @@ async function applySale(URL_, KEY, blog, cfg, sale, opt) {
         const p = PK.filter(function (x) { return String(x.id) === String(l.ref); })[0] || { id: l.ref, name: l.name, sessions: 1, months: 12, items: [] };
         const sessions = Math.max(1, parseInt(p.sessions, 10) || 1), months = Math.min(36, Math.max(1, parseInt(p.months, 10) || 12));
         const row = { blog_id: blog, code: giftCode(), pack_id: String(p.id), pack_name: p.name || l.name, sessions: sessions, left: sessions, amount: l.unit, currency: "chf", status: "active", buyer_name: client.name, buyer_email: client.email, buyer_phone: client.phone, items: Array.isArray(p.items) ? p.items : [], lang: lang, stripe_session: sale.stripe_session || null, stripe_pi: sale.stripe_pi || null, expires_at: new Date(Date.now() + months * 30.5 * 86400000).toISOString(), log: [{ at: new Date().toISOString(), ev: "sold", via: sale.method, sale: sale.id }] };
+        if (l.first && i === 0) { row.left = sessions - 1; if (!row.left) row.status = "used"; row.log.push({ at: new Date().toISOString(), n: 1, resa: sale.resa_id || null, service: l.first }); }
         const ins = await sb(URL_, KEY, "client_packs", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
-        if (ins.ok) { codes.push({ kind: "pack", code: row.code, label: row.pack_name }); if (opt.mail && client.email) { try { await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blog })); } catch (e) {} } }
+        if (ins.ok) { codes.push({ kind: "pack", code: row.code, label: row.pack_name + (l.first && i === 0 ? " · reste " + row.left + "/" + row.sessions : "") }); if (l.first && i === 0) { packUses++; if (!packCode) packCode = row.code; } if (opt.mail && client.email) { try { await sendPackEmail(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blog })); } catch (e) {} } }
       } else if (l.k === "gift") {
         const row = { blog_id: blog, code: giftCode(), amount: l.unit, balance: l.unit, currency: "chf", status: "active", buyer_name: client.name, buyer_email: client.email, to_name: "", to_email: "", message: "", service: null, via: sale.method, lang: lang, expires_at: new Date(Date.now() + 12 * 30.44 * 86400000).toISOString() };
         const ins = await sb(URL_, KEY, "gift_cards", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) });
@@ -906,13 +963,15 @@ async function applySale(URL_, KEY, blog, cfg, sale, opt) {
         if (x) { const bon = bonUrl(x.id, blog); codes.push({ kind: "gift", code: row.code, label: "Carte cadeau " + S.chf(l.unit), bon: bon }); if (opt.mail && client.email) { try { await sendGiftEmails(Object.assign({}, row, { brand: brand, replyTo: cfg.email || "", blog: blog, bon: bon, theme: await siteTheme(URL_, KEY, blog), tier: tierFor(cfg, l.unit) })); } catch (e) {} } }
       } else if (l.k === "use") {
         const u = await usePackCode(URL_, KEY, blog, l.ref, l.q || 1, sale.resa_id, l.name);
-        if (u) codes.push({ kind: "use", code: u.code, label: u.name + " · reste " + u.left + "/" + u.sessions });
+        if (u) { packUses += (l.q || 1); if (!packCode) packCode = u.code; } if (u) codes.push({ kind: "use", code: u.code, label: u.name + " · reste " + u.left + "/" + u.sessions });
       }
     }
   }
   if (sale.resa_id) {
-    const hasUse = (sale.lines || []).some(function (l) { return l.k === "use"; });
-    const set = sale.total === 0 && hasUse ? { pay_status: "pack", pack_code: ((sale.lines || []).filter(function (l) { return l.k === "use"; })[0] || {}).ref || null } : { pay_status: "paid", pay_amount: sale.total, pay_currency: "chf", paid_at: new Date().toISOString() };
+    // soin du RDV réglé par une séance (pack existant ou pack vendu à l'instant) ; un soin payé en plus → « payé »
+    const paidSvc = (sale.lines || []).some(function (l) { return l.k === "svc" || l.k === "free"; });
+    const set = packUses && !paidSvc ? { pay_status: "pack", pack_code: packCode, pack_uses: packUses } : { pay_status: "paid", pay_amount: sale.total, pay_currency: "chf", paid_at: new Date().toISOString() };
+    if (packUses && paidSvc) { set.pack_code = packCode; set.pack_uses = packUses; }
     await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(sale.resa_id) + "&blog_id=eq." + encodeURIComponent(blog), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(set) });
   }
   await sb(URL_, KEY, "sales?id=eq." + encodeURIComponent(sale.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ codes: codes, updated_at: new Date().toISOString() }) });
@@ -937,6 +996,61 @@ async function sendCloseEmail(o) {
   const list = o.sales.map(function (x) { return "<li>" + esc(new Date(x.paid_at || x.created_at).toLocaleTimeString("fr-CH", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Zurich" })) + " · " + esc(x.client_name || "Passage") + " · " + esc((x.lines || []).map(function (l) { return l.name; }).join(", ")) + " · " + S.chf(x.total || 0) + " (" + (lab[x.method] || x.method) + ")</li>"; }).join("");
   const html = "<div style='font-family:Arial,sans-serif;color:#1A1510'><h2 style='margin:0 0 8px'>" + esc(o.brand) + " · Caisse du " + esc(o.day) + "</h2><table>" + rows + "<tr><td style='padding-top:8px'>Total</td><td style='text-align:right;padding-top:8px'><b>" + S.chf(o.totals.all) + "</b></td></tr></table><p>" + o.totals.count + " ticket(s)</p><ul>" + list + "</ul></div>";
   try { const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + RK, "Content-Type": "application/json" }, body: JSON.stringify({ from: ".HOSPIRE PRO <" + FROM + ">", to: [o.to], subject: o.brand + " · Caisse du " + o.day + " · " + S.chf(o.totals.all), html: html }) }); return r.ok; } catch (e) { return false; }
+}
+// Adhésion payée → membre créé + e-mails (une fois par session Checkout)
+async function clubJoin(URL_, KEY, acct, sess) {
+  const m = sess.metadata || {}, lang = m.lang === "en" ? "en" : "fr";
+  const ex = await sb(URL_, KEY, "members?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,number,club_name,period_end");
+  if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, number: ex.data[0].number, club: ex.data[0].club_name, periodEnd: ex.data[0].period_end };
+  const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
+  const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
+  const c0 = (Array.isArray(cfg.clubs) ? cfg.clubs : []).filter(function (c) { return c && String(c.id) === String(m.clubId); })[0];
+  if (!c0) return { error: "club introuvable" };
+  const cl = { id: String(c0.id), name: c0.name, price: parseInt(c0.price, 10) || 0, months: parseInt(c0.months, 10) || 3, pct: parseInt(c0.pct, 10) || 0, pctProducts: parseInt(c0.pctProducts, 10) || 0, incl: (Array.isArray(c0.incl) ? c0.incl : []).map(function (i) { return { name: String(i && i.name || "").trim(), qty: Math.max(1, parseInt(i && i.qty, 10) || 1) }; }).filter(function (i) { return i.name; }) };
+  const subR = await S.call("GET", "/v1/subscriptions/" + encodeURIComponent(sess.subscription), null, { account: acct });
+  const sub = subR.ok ? subR.data : {};
+  const ps = sub.current_period_start ? new Date(sub.current_period_start * 1000) : new Date();
+  const pe = sub.current_period_end ? new Date(sub.current_period_end * 1000) : (function () { const d = new Date(ps); d.setMonth(d.getMonth() + 1); return d; })();
+  const mb = await createMember(URL_, KEY, m.blog, { club: cl, name: m.name || (sess.customer_details && sess.customer_details.name) || "", email: (sess.customer_details && sess.customer_details.email) || sess.customer_email || "", phone: m.phone || "", birthday: bdayNorm(m.bday), lang: lang, pay_mode: "stripe", start: ps, end: pe, via: "stripe", paid: true, stripe_customer: typeof sess.customer === "string" ? sess.customer : (sess.customer && sess.customer.id) || "", stripe_sub: String(sess.subscription), stripe_session: sess.id, amount: sess.amount_total });
+  if (!mb) return { error: "membre non créé" };
+  await sendClubEmails(Object.assign({}, mb, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", blog: m.blog, terms: String(cfg.clubTerms || ""), phone: cfg.phone || "" }), "welcome");
+  return { number: mb.number, club: mb.club_name, periodEnd: mb.period_end, amount: sess.amount_total };
+}
+// Adhésion vendue à la caisse (webhook + écran en même temps) : le ticket sert de verrou, un seul des deux crée le membre
+async function clubSaleFinalize(URL_, KEY, acct, sess) {
+  const m = sess.metadata || {}, at = "sales?id=eq." + encodeURIComponent(m.sale) + "&blog_id=eq." + encodeURIComponent(m.blog);
+  const u = await sb(URL_, KEY, at + "&status=in.(pending,cancelled)", { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ status: "paid", paid_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+  const sale = u.ok && Array.isArray(u.data) && u.data[0];
+  if (!sale) { const r = await sb(URL_, KEY, at + "&select=status,codes"); const x = r.ok && r.data && r.data[0]; return x && (x.codes || []).length ? { already: true, status: x.status, codes: x.codes } : { pending: true }; }
+  const j = await clubJoin(URL_, KEY, acct, sess);
+  if (!j || !j.number) { await sb(URL_, KEY, at, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "pending", paid_at: null }) }); return j || { error: "membre non créé" }; }
+  // soin du 1er RDV compris dans l'abonnement → décompté et RDV réglé
+  if (sale.resa_id && m.first) { const c = await consumeMember(URL_, KEY, m.blog, j.number, [m.first], sale.resa_id);
+    if (c && c.ok) await sb(URL_, KEY, "reservations?id=eq." + encodeURIComponent(sale.resa_id) + "&blog_id=eq." + encodeURIComponent(m.blog), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ pay_status: "member", pay_amount: 0, pay_currency: "chf", paid_at: new Date().toISOString(), member_no: j.number, member_incl: [m.first] }) }); }
+  const codes = [{ kind: "club", code: j.number, label: j.club }];
+  await sb(URL_, KEY, at, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ codes: codes }) });
+  return { codes: codes, number: j.number, club: j.club };
+}
+// ---------- Séances rendues au pack (RDV annulé) : le journal du pack fait foi, jamais deux fois ----------
+const PACK_BACK_SINCE = "2026-12-23"; // pas de correction automatique des usages antérieurs (déjà réglés à la main)
+async function packGiveBack(URL_, KEY, pk, resaIds) {
+  if (!pk || pk.status === "void") return 0;
+  const log = Array.isArray(pk.log) ? pk.log : [], add = []; let n = 0;
+  resaIds.forEach(function (id) { let k = 0; log.forEach(function (l) { if (l && String(l.resa || "") === String(id)) k += (parseInt(l.n, 10) || 0) - (parseInt(l.back, 10) || 0); }); if (k > 0) { n += k; add.push({ at: new Date().toISOString(), ev: "back", back: k, resa: id }); } });
+  if (!n) return 0;
+  const set = { left: Math.min(pk.sessions, pk.left + n), status: "active", log: log.concat(add), updated_at: new Date().toISOString() };
+  const u = await sb(URL_, KEY, "client_packs?id=eq." + encodeURIComponent(pk.id) + "&left=eq." + pk.left, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(set) });
+  if (!(u.ok && Array.isArray(u.data) && u.data[0])) return 0;
+  pk.left = set.left; pk.status = set.status; pk.log = set.log; return n;
+}
+// RDV annulé par la cliente en ligne ou par la praticienne : séance rendue d'office, sauf si la gérante a choisi de la garder
+async function packSync(URL_, KEY, blog, packs) {
+  const of = function (pk) { const o = {}, kept = {}; (Array.isArray(pk.log) ? pk.log : []).forEach(function (l) { if (!l || !/^[0-9a-f-]{36}$/i.test(String(l.resa || ""))) return; if (l.ev === "kept") kept[l.resa] = 1; else if (l.back) o[l.resa] = (o[l.resa] || 0) - l.back; else if (l.n && String(l.at || "") >= PACK_BACK_SINCE) o[l.resa] = (o[l.resa] || 0) + l.n; }); return Object.keys(o).filter(function (k) { return o[k] > 0 && !kept[k]; }); };
+  const L = (Array.isArray(packs) ? packs : []).filter(function (p) { return p && p.status !== "void"; }).map(function (p) { return { p: p, ids: of(p) }; }).filter(function (x) { return x.ids.length; });
+  const all = []; L.forEach(function (x) { x.ids.forEach(function (i) { if (all.indexOf(i) < 0) all.push(i); }); });
+  const gone = {};
+  for (let i = 0; i < all.length; i += 80) { const r = await sb(URL_, KEY, "reservations?blog_id=eq." + encodeURIComponent(blog) + "&id=in.(" + all.slice(i, i + 80).join(",") + ")&status=eq.cancelled&select=id"); (r.ok && Array.isArray(r.data) ? r.data : []).forEach(function (x) { gone[x.id] = 1; }); }
+  for (const x of L) { const ids = x.ids.filter(function (i) { return gone[i]; }); if (ids.length) await packGiveBack(URL_, KEY, x.p, ids); }
 }
 // Finalisation (idempotente) d'une session Checkout payée / complétée
 async function finalize(URL_, KEY, acct, sess) {
@@ -1044,21 +1158,8 @@ async function finalize(URL_, KEY, acct, sess) {
   }
   if (m.kind === "club") {
     if (sess.status !== "complete" || !sess.subscription) return { pending: true };
-    const ex = await sb(URL_, KEY, "members?stripe_session=eq." + encodeURIComponent(sess.id) + "&select=id,number,club_name,period_end");
-    if (ex.ok && Array.isArray(ex.data) && ex.data[0]) return { already: true, number: ex.data[0].number, club: ex.data[0].club_name, periodEnd: ex.data[0].period_end };
-    const cfgR = await sb(URL_, KEY, "resa_config?blog_id=eq." + encodeURIComponent(m.blog) + "&select=data");
-    const cfg = (cfgR.data && cfgR.data[0] && cfgR.data[0].data) || {};
-    const c0 = (Array.isArray(cfg.clubs) ? cfg.clubs : []).filter(function (c) { return c && String(c.id) === String(m.clubId); })[0];
-    if (!c0) return { error: "club introuvable" };
-    const cl = { id: String(c0.id), name: c0.name, price: parseInt(c0.price, 10) || 0, months: parseInt(c0.months, 10) || 3, pct: parseInt(c0.pct, 10) || 0, pctProducts: parseInt(c0.pctProducts, 10) || 0, incl: (Array.isArray(c0.incl) ? c0.incl : []).map(function (i) { return { name: String(i && i.name || "").trim(), qty: Math.max(1, parseInt(i && i.qty, 10) || 1) }; }).filter(function (i) { return i.name; }) };
-    const subR = await S.call("GET", "/v1/subscriptions/" + encodeURIComponent(sess.subscription), null, { account: acct });
-    const sub = subR.ok ? subR.data : {};
-    const ps = sub.current_period_start ? new Date(sub.current_period_start * 1000) : new Date();
-    const pe = sub.current_period_end ? new Date(sub.current_period_end * 1000) : (function () { const d = new Date(ps); d.setMonth(d.getMonth() + 1); return d; })();
-    const mb = await createMember(URL_, KEY, m.blog, { club: cl, name: m.name || (sess.customer_details && sess.customer_details.name) || "", email: (sess.customer_details && sess.customer_details.email) || sess.customer_email || "", phone: m.phone || "", birthday: bdayNorm(m.bday), lang: lang, pay_mode: "stripe", start: ps, end: pe, via: "stripe", paid: true, stripe_customer: typeof sess.customer === "string" ? sess.customer : (sess.customer && sess.customer.id) || "", stripe_sub: String(sess.subscription), stripe_session: sess.id, amount: sess.amount_total });
-    if (!mb) return { error: "membre non créé" };
-    await sendClubEmails(Object.assign({}, mb, { brand: String(cfg.name || "").trim() || "L'institut", replyTo: cfg.email || "", ownerEmail: cfg.email || "", ownerLang: cfg.ownerLang === "en" ? "en" : "fr", blog: m.blog, terms: String(cfg.clubTerms || ""), phone: cfg.phone || "" }), "welcome");
-    return { number: mb.number, club: mb.club_name, periodEnd: mb.period_end, amount: sess.amount_total };
+    if (m.sale) return clubSaleFinalize(URL_, KEY, acct, sess);
+    return clubJoin(URL_, KEY, acct, sess);
   }
   if (m.kind === "gift") {
     if (sess.payment_status !== "paid") return { pending: true };
