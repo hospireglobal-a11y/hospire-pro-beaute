@@ -4654,6 +4654,14 @@ async function _roomUsed(roomId,startISO,endISO,excludeId){
   try{var q=sb.from('reservations').select('id,room_seats').eq('blog_id',window.currentBlog).eq('room_id',roomId).neq('status','cancelled').lt('date_time',endISO).gt('end_time',startISO);
     if(excludeId)q=q.neq('id',excludeId);var r=await q;if(r.error)return 0;return (r.data||[]).reduce(function(a,x){return a+(parseInt(x.room_seats,10)||1);},0);}catch(e){return 0;}
 }
+/* RDV sur un jour passé : on demande avant d'enregistrer (sauf modification qui garde le même jour) */
+function _pastDayOk(dt,prev){
+  if(!_agOn())return true;var p2=function(n){return (n<10?'0':'')+n;},iso=function(d){return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());},day=String(dt||'').slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>=iso(new Date()))return true;
+  if(prev&&prev.date_time&&iso(new Date(prev.date_time))===day)return true;
+  var L=window.__lang,f=new Date(day+'T12:00:00').toLocaleDateString(L==='en'?'en-GB':L==='es'?'es-ES':'fr-CH',{weekday:'long',day:'numeric',month:'long'});
+  return confirm(L==='en'?'⚠️ '+f+' is in the past. Save the appointment on this date anyway?':L==='es'?'⚠️ El '+f+' ya ha pasado. ¿Guardar la cita en esa fecha de todos modos?':'⚠️ Le '+f+' est déjà passé. Enregistrer le rendez-vous à cette date quand même ?');
+}
 async function resaCreateBeauty(){
   var g=function(id){var e=document.getElementById(id);return e?(e.value||'').trim():'';};
   var res=document.getElementById('nr_res');
@@ -4666,6 +4674,7 @@ async function resaCreateBeauty(){
   if(!name||!dt){res.style.color='var(--rouge)';res.textContent='Indique au moins le nom et la date.';return;}
   if(!dur){res.style.color='var(--rouge)';res.textContent=window.__nrPlan?'Choisis le soin du 1er rendez-vous, ou « Vendre sans rendez-vous ».':'Choisis une prestation.';return;}
   if(typeof sb==='undefined'||!sb||!window.currentBlog){res.style.color='var(--rouge)';res.textContent='Connecte-toi pour enregistrer.';return;}
+  if(!_pastDayOk(dt,prev)){res.textContent='';return;}
   res.style.color='var(--muted)';res.textContent='Vérification de disponibilité…';
   var startISO=new Date(dt.length===16?dt+':00':dt).toISOString();
   var endISO=new Date(new Date(startISO).getTime()+dur*60000).toISOString();
